@@ -12,7 +12,7 @@
         <div class="auth-split-info-content">
             <div class="auth-graphic-badge">
                 <x-icon name="recycle" size="15" />
-                <span>Bank Sampah RT 05 / RW 08</span>
+                <span>Si-BankSampah</span>
             </div>
 
             <div>

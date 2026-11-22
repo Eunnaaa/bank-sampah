@@ -10,7 +10,6 @@
     selectedResident: null,
     withdrawAmount: '',
     withdrawSubmitting: false,
-    withdrawalRequestId: '{{ Str::uuid() }}',
     editForm: {
         id: '',
         full_name: '',
@@ -31,7 +30,6 @@
         this.selectedResident = res;
         this.withdrawAmount = '';
         this.withdrawSubmitting = false;
-        this.withdrawalRequestId = crypto.randomUUID();
         this.showWithdrawModal = true;
     },
 
@@ -73,24 +71,6 @@
         } finally {
             this.isLoadingHistory = false;
         }
-    },
-
-    getTxWaUrl(tx, resident) {
-        if (!resident || !tx) return '#';
-        let phone = (resident.phone_number || '').replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '62' + phone.slice(1);
-        if (!phone.startsWith('62')) phone = '62' + phone;
-
-        const isDeposit = tx.type === 'deposit';
-        let msg = '';
-        const dateFormatted = new Date(tx.created_at).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
-        if (isDeposit) {
-            const lines = (tx.items || []).map(it => `• ${it.category?.name || 'Komoditas'}: ${it.weight} ${it.category?.unit || 'kg'} × Rp ${Number(it.price_per_unit_at_transaction || 0).toLocaleString('id-ID')} = *Rp ${Number(it.subtotal || 0).toLocaleString('id-ID')}*`).join('\n');
-            msg = `*STRUK DIGITAL SETORAN BANK SAMPAH*\n------------------------------------\n*Nasabah:* ${resident.full_name}\n*Alamat:* ${resident.house_number}\n*Tanggal:* ${dateFormatted}\n*Petugas:* ${tx.officer?.full_name || 'Petugas RT'}\n\n*Rincian Setoran:*\n${lines}\n------------------------------------\n*Total Nilai Setoran:* *Rp ${Number(tx.total_amount).toLocaleString('id-ID')}*\n*Saldo Akhir:* *Rp ${tx.balance_after ? Number(tx.balance_after).toLocaleString('id-ID') : Number(resident.balance).toLocaleString('id-ID')}*\n\n*Terima kasih telah aktif memilah sampah untuk lingkungan bersih dan asri!* 🌿`;
-        } else {
-            msg = `*BUKTI PENCAIRAN KAS TUNAI*\n------------------------------------\n*Nasabah:* ${resident.full_name}\n*Alamat:* ${resident.house_number}\n*Tanggal:* ${dateFormatted}\n*Petugas:* ${tx.officer?.full_name || 'Petugas RT'}\n------------------------------------\n*Nominal Dicairkan:* *-Rp ${Number(tx.total_amount).toLocaleString('id-ID')}*\n*Saldo Akhir:* *Rp ${tx.balance_after ? Number(tx.balance_after).toLocaleString('id-ID') : Number(resident.balance).toLocaleString('id-ID')}*\n\n*Pencairan tabungan bank sampah berhasil diserahkan secara tunai.*`;
-        }
-        return `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msg)}`;
     }
 }">
     <div class="page-header">
@@ -113,6 +93,53 @@
             <p>Bagikan undangan ini hanya kepada nasabah yang bersangkutan. Berlaku dua hari dan hanya sekali pakai.</p>
             <a href="{{ session('activation_url') }}">{{ session('activation_url') }}</a>
         </div>
+    @endif
+
+    @if($pendingPayouts?->isNotEmpty())
+        <section class="table-card" aria-labelledby="pending-payouts-heading" style="margin-bottom: 20px; padding: 16px;">
+            <h2 id="pending-payouts-heading">Pencairan Menunggu Penyaluran</h2>
+            <p>Gunakan ID transaksi sebagai acuan. Konfirmasi hanya setelah dana diterima atau transfer berhasil.</p>
+            @foreach($pendingPayouts as $payout)
+                <form method="POST" action="{{ route('admin.withdrawals.resolve', $payout->id) }}" aria-labelledby="payout-{{ $payout->id }}" class="alert">
+                    @csrf
+                    <h3 id="payout-{{ $payout->id }}">{{ $payout->resident->full_name }} · Rp {{ number_format($payout->total_amount, 0, ',', '.') }}</h3>
+                    <p>{{ $payout->payout_destination ?? $payout->withdrawalChannelLabel() }} · ID {{ $payout->id }}</p>
+                    <button type="submit" name="status" value="paid" class="primary-button">Konfirmasi Dana Disalurkan</button>
+                    <button type="submit" name="status" value="cancelled" class="secondary-button">Batalkan dan Kembalikan Saldo</button>
+                </form>
+            @endforeach
+        </section>
+    @endif
+    @if($pendingPayouts?->hasPages())
+        {{ $pendingPayouts->links() }}
+    @endif
+
+    @if(session('withdrawal_receipt'))
+        <section class="alert alert-success" aria-label="Bukti pencairan" style="background: #f0fdf4; border-left: 4px solid #16a34a; padding: 18px; border-radius: 12px; margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;">
+                <div>
+                    <h3 style="margin: 0 0 8px; color: #166534; font-size: 1.15rem; font-weight: 700;">Bukti Pencairan</h3>
+                    <p style="margin: 4px 0;">ID transaksi: <strong>{{ session('withdrawal_receipt.id') }}</strong></p>
+                    <p style="margin: 4px 0;">Nasabah: {{ session('withdrawal_receipt.residentName') }} · Rp {{ number_format(session('withdrawal_receipt.totalAmount'), 0, ',', '.') }}</p>
+                    <p style="margin: 4px 0;">Metode Penyaluran: <strong>{{ session('withdrawal_receipt.channelLabel', 'Tunai di Posko RT') }}</strong></p>
+                    <p style="margin: 4px 0;">Sisa saldo: Rp {{ number_format(session('withdrawal_receipt.newBalance'), 0, ',', '.') }}</p>
+                    <p style="margin: 4px 0;">Persetujuan warga: {{ \Carbon\CarbonImmutable::parse(session('withdrawal_receipt.residentApprovedAt'))->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i') }}</p>
+                    <p style="margin: 4px 0;">Disalurkan: {{ session('withdrawal_receipt.date') }} · Oleh {{ session('withdrawal_receipt.officerName') }}</p>
+                    <p style="margin: 6px 0 0; font-size: 0.85rem; color: #15803d;">Dana telah disalurkan. Simpan ID transaksi sebagai referensi.</p>
+                </div>
+
+                @if(!empty(session('withdrawal_receipt.whatsappUrl')))
+                    <div style="align-self: center;">
+                        <a href="{{ session('withdrawal_receipt.whatsappUrl') }}" target="_blank" rel="noopener noreferrer" class="primary-button" style="display: inline-flex; align-items: center; gap: 8px; background: #25d366; border-color: #25d366; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 10px; font-weight: 700; box-shadow: 0 4px 12px rgba(37, 211, 102, 0.25);">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                            </svg>
+                            Kirim Bukti via WhatsApp
+                        </a>
+                    </div>
+                @endif
+            </div>
+        </section>
     @endif
 
     <!-- Filter & Pencarian -->
@@ -229,11 +256,11 @@
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
                     <div class="form-group">
                         <label>RT</label>
-                        <input type="text" name="rt" value="05" class="calc-input" required>
+                        <input type="text" name="rt" value="{{ auth()->user()->rt }}" class="calc-input" required>
                     </div>
                     <div class="form-group">
                         <label>RW</label>
-                        <input type="text" name="rw" value="08" class="calc-input" required>
+                        <input type="text" name="rw" value="{{ auth()->user()->rw }}" class="calc-input" required>
                     </div>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
@@ -335,34 +362,6 @@
         </div>
     </div>
 
-    @if(session('withdrawal_receipt'))
-        <section class="alert alert-success" aria-label="Bukti pencairan tunai" style="background: #f0fdf4; border-left: 4px solid #16a34a; padding: 18px; border-radius: 12px; margin-bottom: 24px;">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;">
-                <div>
-                    <h3 style="margin: 0 0 8px; color: #166534; font-size: 1.15rem; font-weight: 700;">Bukti Pencairan Tunai</h3>
-                    <p style="margin: 4px 0;">ID transaksi: <strong>{{ session('withdrawal_receipt.id') }}</strong></p>
-                    <p style="margin: 4px 0;">Nasabah: {{ session('withdrawal_receipt.residentName') }} · Rp {{ number_format(session('withdrawal_receipt.totalAmount'), 0, ',', '.') }}</p>
-                    <p style="margin: 4px 0;">Metode Penyaluran: <strong>{{ session('withdrawal_receipt.channelLabel', 'Tunai di Posko RT') }}</strong></p>
-                    <p style="margin: 4px 0;">Sisa saldo: Rp {{ number_format(session('withdrawal_receipt.newBalance'), 0, ',', '.') }}</p>
-                    <p style="margin: 4px 0;">Persetujuan warga: {{ \Carbon\CarbonImmutable::parse(session('withdrawal_receipt.residentApprovedAt'))->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i') }}</p>
-                    <p style="margin: 4px 0;">Dicatat: {{ session('withdrawal_receipt.date') }} · Oleh {{ session('withdrawal_receipt.officerName') }}</p>
-                    <p style="margin: 6px 0 0; font-size: 0.85rem; color: #15803d;">Satu ID transaksi hanya untuk satu penyerahan uang tunai atau penyaluran dana. Cocokkan identitas penerima dan bukti ini.</p>
-                </div>
-
-                @if(!empty(session('withdrawal_receipt.whatsappUrl')))
-                    <div style="align-self: center;">
-                        <a href="{{ session('withdrawal_receipt.whatsappUrl') }}" target="_blank" rel="noopener noreferrer" class="primary-button" style="display: inline-flex; align-items: center; gap: 8px; background: #25d366; border-color: #25d366; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 10px; font-weight: 700; box-shadow: 0 4px 12px rgba(37, 211, 102, 0.25);">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
-                            </svg>
-                            Kirim Bukti via WhatsApp
-                        </a>
-                    </div>
-                @endif
-            </div>
-        </section>
-    @endif
-
     <!-- Modal Pencairan Saldo -->
     <div class="overlay modal-overlay" x-show="showWithdrawModal" style="display: none;" x-cloak>
         <div class="modal-card">
@@ -373,7 +372,7 @@
             <form action="{{ route('admin.residents.withdraw') }}" method="POST" @submit="if (withdrawSubmitting) { $event.preventDefault(); } else { withdrawSubmitting = true; }">
                 @csrf
                 <input type="hidden" name="resident_id" :value="selectedResident?.id">
-                <input type="hidden" name="request_id" :value="withdrawalRequestId">
+                <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
                 <div style="background: #f1f8e9; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 0.9rem;">
                     <strong>Nasabah:</strong> <span x-text="selectedResident?.full_name"></span><br>
                     <strong>Saldo Saat Ini:</strong> <span style="font-weight: 700; color: #1b5e20;" x-text="'Rp ' + Number(selectedResident?.balance || 0).toLocaleString('id-ID')"></span>
@@ -406,7 +405,7 @@
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showWithdrawModal = false">Batal</button>
-                    <button type="submit" class="primary-button" :disabled="withdrawSubmitting" style="background: #c62828; border-color: #c62828;">Konfirmasi Pencairan Saldo</button>
+                    <button type="submit" class="primary-button" :disabled="withdrawSubmitting" style="background: #c62828; border-color: #c62828;">Tahan Saldo untuk Penyaluran</button>
                 </div>
             </form>
         </div>
@@ -440,8 +439,8 @@
                         <template x-for="tx in historyData?.transactions" :key="tx.id">
                             <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #fafafa; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.85rem;">
                                 <div>
-                                    <div style="font-weight: 700;" :style="tx.type === 'deposit' ? 'color: #166534' : 'color: #991b1b'" x-text="tx.type === 'deposit' ? 'Setoran Sampah' : 'Penarikan Tunai'"></div>
-                                    <div style="color: #64748b; font-size: 0.75rem;" x-text="new Date(tx.created_at).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' · ' + (tx.notes || '-')"></div>
+                                    <div style="font-weight: 700;" :style="tx.type === 'deposit' && !tx.reversal_of_id ? 'color: #166534' : 'color: #991b1b'" x-text="tx.reversal_of_id ? 'Koreksi Setoran' : (tx.type === 'deposit' ? 'Setoran Sampah' : tx.channel_label)"></div>
+                                    <div style="color: #64748b; font-size: 0.75rem;" x-text="new Date(tx.payout_paid_at || tx.created_at).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' · ' + (tx.notes || '-')"></div>
                                     <template x-if="tx.items && tx.items.length > 0">
                                         <div style="color: #15803d; font-size: 0.75rem; margin-top: 3px;">
                                             <template x-for="(it, i) in tx.items" :key="i">
@@ -451,10 +450,10 @@
                                     </template>
                                 </div>
                                 <div style="text-align: right;">
-                                    <div style="font-weight: 700; font-size: 0.95rem;" :style="tx.type === 'deposit' ? 'color: #166534' : 'color: #991b1b'" x-text="(tx.type === 'deposit' ? '+Rp ' : '-Rp ') + Number(tx.total_amount).toLocaleString('id-ID')"></div>
+                                    <div style="font-weight: 700; font-size: 0.95rem;" :style="tx.type === 'deposit' && !tx.reversal_of_id ? 'color: #166534' : 'color: #991b1b'" x-text="(tx.type === 'deposit' && !tx.reversal_of_id ? '+Rp ' : '-Rp ') + Math.abs(Number(tx.total_amount)).toLocaleString('id-ID')"></div>
                                     <div style="font-size: 0.75rem; color: #64748b;" x-text="tx.officer ? `Oleh: ${tx.officer.full_name}` : ''"></div>
                                     <div style="margin-top: 4px;">
-                                        <a :href="getTxWaUrl(tx, selectedResident)" target="_blank" style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; background: #25D366; color: white; font-size: 11px; font-weight: 700; text-decoration: none;">
+                                        <a x-show="tx.whatsapp_url" :href="tx.whatsapp_url" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; background: #25D366; color: white; font-size: 11px; font-weight: 700; text-decoration: none;">
                                             <x-icon name="chat" size="12" /> Kirim WA
                                         </a>
                                     </div>

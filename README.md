@@ -1,58 +1,18 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Si-BankSampah
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi bank sampah RT/RW untuk pendaftaran warga, penimbangan sampah, tabungan, pencairan, persediaan gudang, dan penjualan ke pengepul. Pengurus dapat mengoreksi setoran dan penjualan dari panel administrasi. Laporan, bukti transaksi, dan log audit menyimpan jejak pencatatan.
 
-## About Laravel
+## Instalasi lokal
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Gunakan PHP 8.5 dengan ekstensi PDO PostgreSQL, Composer, PostgreSQL, serta Node.js 22.12 atau lebih baru.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+1. Salin `.env.example` ke `.env`. Buat basis data PostgreSQL lokal, lalu isi konfigurasi `DB_*` di `.env`. Atur `APP_PUBLIC_TENANT_CODE` untuk memilih unit yang tampil di beranda.
+2. Jalankan `composer setup` untuk memasang dependensi, menyiapkan kunci aplikasi, menjalankan migrasi, dan membangun aset. Setup ulang menggunakan kunci aplikasi yang sudah ada.
+3. Jalankan `php artisan bank-sampah:init` secara interaktif untuk menyiapkan akun pengurus pertama. Untuk uji coba terpisah, `php artisan db:seed` menyediakan data demo di lingkungan lokal atau testing.
+4. Jalankan `composer dev`, lalu masuk sebagai pengurus untuk mengatur katalog dan jadwal. Pengurus dapat menambahkan petugas dan mengirimkan tautan aktivasi kepada warga.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Verifikasi
 
-## Learning Laravel
+Siapkan basis data PostgreSQL terpisah bernama `bank_sampah_testing` dengan akun yang memiliki izin migrasi. Jalankan `composer test` dan `npm run build`.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
-```
-
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Untuk instalasi produksi, gunakan basis data operasional tersendiri, `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_URL` yang memakai HTTPS. Pertahankan `APP_KEY` saat memperbarui aplikasi agar data pencairan yang terenkripsi tetap terbaca.

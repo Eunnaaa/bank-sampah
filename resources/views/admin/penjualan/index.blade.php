@@ -196,6 +196,11 @@
                         </td>
                         <td style="padding: 12px; font-weight: 700; color: #0f172a;">
                             {{ $sale->buyer_name }}
+                            @if($sale->reversal_of_id)
+                                <small>Koreksi penjualan</small>
+                            @elseif($sale->reversal_exists)
+                                <small>Sudah dikoreksi</small>
+                            @endif
                         </td>
                         <td style="padding: 12px; font-size: 12.5px; color: #334155;">
                             @foreach($sale->items as $it)

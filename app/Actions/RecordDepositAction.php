@@ -83,7 +83,8 @@ class RecordDepositAction
                 ];
             }
 
-            if ($resident->balance > PHP_INT_MAX - $totalAmount) {
+            $heldBalance = (int) $resident->transactions()->pendingPayout()->sum('total_amount');
+            if ($resident->balance > PHP_INT_MAX - $heldBalance - $totalAmount) {
                 throw new \InvalidArgumentException('Saldo baru melebihi batas penyimpanan.');
             }
 

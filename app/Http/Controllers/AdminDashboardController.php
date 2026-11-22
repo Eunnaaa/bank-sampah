@@ -12,6 +12,7 @@ use App\Services\InventoryService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdminDashboardController extends Controller
@@ -24,25 +25,29 @@ class AdminDashboardController extends Controller
     {
         $tenantId = auth()->user()->tenant_id;
         $tenant = Tenant::find($tenantId);
-        $inventoryMetrics = $this->inventoryService->getInventoryMetrics($this->inventoryService->getInventorySummary($tenantId));
+        $inventorySummary = $this->inventoryService->getInventorySummary($tenantId);
+        $inventoryMetrics = $this->inventoryService->getInventoryMetrics($inventorySummary);
 
         $residentStats = Profile::forTenant($tenantId)->where('role', 'resident')
             ->selectRaw('count(*) as count, coalesce(sum(balance), 0) as balance, count(pin_hash) as activated_pins')
             ->first();
         $totalResidents = (int) ($residentStats->count ?? 0);
-        $totalSystemBalance = (int) ($residentStats->balance ?? 0);
+        $pendingWithdrawalAmount = (int) Transaction::forTenant($tenantId)->pendingPayout()->sum('total_amount');
+        $totalSystemBalance = (int) ($residentStats->balance ?? 0) + $pendingWithdrawalAmount;
         $activatedPinsCount = (int) ($residentStats->activated_pins ?? 0);
         $unactivatedPinsCount = $totalResidents - $activatedPinsCount;
 
-        $totalWasteKg = (float) TransactionItem::forTenant($tenantId)->whereHas('transaction', fn ($q) => $q->where('type', 'deposit'))->sum('weight');
+        $totalWasteKg = (float) $inventorySummary->where('unit', 'kg')->sum('in_weight');
+        $totalWasteLiters = $inventorySummary->where('unit', 'liter')->sum('in_weight');
+        $totalWasteUnits = $inventorySummary->where('unit', 'unit')->sum('in_weight');
         $co2ReductionKg = round($totalWasteKg * 2.9, 1);
 
         // Kas & Arus Keuangan (agregasi tunggal)
-        $txStats = Transaction::forTenant($tenantId)
+        $txStats = Transaction::forTenant($tenantId)->posted()
             ->selectRaw("
                 coalesce(sum(case when type = 'deposit' then total_amount else 0 end), 0) as deposit_amount,
                 coalesce(sum(case when type = 'withdrawal' then total_amount else 0 end), 0) as withdrawal_amount,
-                count(case when type = 'deposit' then 1 end) as deposit_count,
+                count(case when type = 'deposit' and reversal_of_id is null then 1 end) as deposit_count,
                 count(case when type = 'withdrawal' then 1 end) as withdrawal_count
             ")
             ->first();
@@ -86,8 +91,8 @@ class AdminDashboardController extends Controller
         $recentAuditLogs = AuditLog::forTenant($tenantId)->orderByDesc('created_at')->take(5)->get();
 
         // Transaksi Setoran Terkini
-        $recentTransactions = Transaction::forTenant($tenantId)->with(['resident', 'officer', 'items.category'])
-            ->orderByDesc('created_at')
+        $recentTransactions = Transaction::forTenant($tenantId)->posted()->with(['resident', 'officer', 'items.category'])
+            ->orderByPostedAt()
             ->take(6)
             ->get();
 
@@ -96,10 +101,9 @@ class AdminDashboardController extends Controller
         $now = Carbon::now($timezone);
         $start7Days = $now->copy()->subDays(6)->startOfDay();
 
-        $weekDeposits = Transaction::forTenant($tenantId)
-            ->where('type', 'deposit')
+        $weekDeposits = Transaction::forTenant($tenantId)->activeDeposit()
             ->where('created_at', '>=', $start7Days->utc())
-            ->with(['items' => fn ($q) => $q->select('transaction_id', 'weight')])
+            ->with(['items' => fn ($q) => $q->inKilograms()->select('transaction_id', 'weight')])
             ->get(['id', 'total_amount', 'created_at']);
 
         $dailyAmounts = [];
@@ -125,7 +129,10 @@ class AdminDashboardController extends Controller
         return view('admin.dashboard', compact(
             'totalResidents',
             'totalSystemBalance',
+            'pendingWithdrawalAmount',
             'totalWasteKg',
+            'totalWasteLiters',
+            'totalWasteUnits',
             'co2ReductionKg',
             'totalDepositAmount',
             'totalWithdrawalAmount',
@@ -152,22 +159,26 @@ class AdminDashboardController extends Controller
         $validated = $request->validate([
             'collection_schedule' => ['nullable', 'string', 'max:255'],
             'next_collection_date' => ['nullable', 'date'],
-            'collection_note' => ['nullable', 'string', 'max:500'],
+            'collection_note' => ['nullable', 'string', 'max:255'],
+        ], [
+            'collection_note.max' => 'Catatan posko maksimal 255 karakter.',
         ]);
 
-        $tenant->update($validated);
+        DB::transaction(function () use ($request, $tenant, $tenantId, $validated): void {
+            $tenant->update($validated);
 
-        AuditLog::create([
-            'id' => Str::uuid(),
-            'actor_id' => auth()->id(),
-            'tenant_id' => $tenantId,
-            'actor_name' => auth()->user()?->full_name ?? 'Pengurus RT',
-            'action' => 'UPDATE_SCHEDULE',
-            'target_type' => 'tenant',
-            'target_id' => $tenant->id,
-            'details' => 'Memperbarui jadwal operasional penimbangan: '.($validated['collection_schedule'] ?? 'Dikosongkan').' (Tanggal: '.($validated['next_collection_date'] ?? '-').')',
-            'ip_address' => $request->ip(),
-        ]);
+            AuditLog::create([
+                'id' => Str::uuid(),
+                'actor_id' => auth()->id(),
+                'tenant_id' => $tenantId,
+                'actor_name' => auth()->user()?->full_name ?? 'Pengurus RT',
+                'action' => 'UPDATE_SCHEDULE',
+                'target_type' => 'tenant',
+                'target_id' => $tenant->id,
+                'details' => 'Memperbarui jadwal operasional penimbangan: '.($validated['collection_schedule'] ?? 'Dikosongkan').' (Tanggal: '.($validated['next_collection_date'] ?? '-').')',
+                'ip_address' => $request->ip(),
+            ]);
+        });
 
         return back()->with('success', 'Jadwal operasional penimbangan berhasil diperbarui!');
     }

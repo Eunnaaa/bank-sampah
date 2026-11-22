@@ -15,6 +15,12 @@ class TransactionItem extends Model
         return $query->whereHas('transaction.resident', fn (Builder $resident): Builder => $resident->where('tenant_id', $tenantId));
     }
 
+    #[Scope]
+    protected function inKilograms(Builder $query): Builder
+    {
+        return $query->whereHas('category', fn (Builder $category): Builder => $category->where('unit', 'kg'));
+    }
+
     use HasUuids;
 
     protected $table = 'transaction_items';

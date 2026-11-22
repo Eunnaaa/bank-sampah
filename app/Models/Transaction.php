@@ -7,11 +7,19 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transaction extends Model
 {
+    public const PAYOUT_PENDING = 'pending';
+
+    public const PAYOUT_PAID = 'paid';
+
+    public const PAYOUT_CANCELLED = 'cancelled';
+
     #[Scope]
     protected function forTenant(Builder $query, string $tenantId): Builder
     {
@@ -24,18 +32,81 @@ class Transaction extends Model
 
     protected $fillable = [
         'resident_id', 'officer_id', 'type', 'total_amount', 'notes',
-        'request_id', 'request_hash', 'balance_after', 'receipt_snapshot',
-        'resident_approved_at',
+        'request_id', 'request_hash', 'balance_after', 'receipt_snapshot', 'reversal_of_id',
+        'resident_approved_at', 'payout_status', 'payout_channel', 'payout_destination', 'payout_paid_at',
     ];
 
-    protected $hidden = ['request_hash'];
+    protected $hidden = ['request_hash', 'payout_destination', 'receipt_snapshot'];
 
     protected $casts = [
         'total_amount' => 'integer',
         'balance_after' => 'integer',
         'receipt_snapshot' => 'array',
         'resident_approved_at' => 'datetime',
+        'payout_paid_at' => 'datetime',
+        'payout_destination' => 'encrypted',
     ];
+
+    #[Scope]
+    protected function posted(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query): Builder => $query->whereNull('payout_status')
+            ->orWhere('payout_status', self::PAYOUT_PAID));
+    }
+
+    #[Scope]
+    protected function pendingPayout(Builder $query): Builder
+    {
+        return $query->where('payout_status', self::PAYOUT_PENDING);
+    }
+
+    #[Scope]
+    protected function activeDeposit(Builder $query): Builder
+    {
+        return $query->where('type', 'deposit')->whereNull('reversal_of_id')->doesntHave('reversal');
+    }
+
+    public function reversal(): HasOne
+    {
+        return $this->hasOne(self::class, 'reversal_of_id');
+    }
+
+    public function isDepositCredit(): bool
+    {
+        return $this->type === 'deposit' && $this->reversal_of_id === null;
+    }
+
+    #[Scope]
+    protected function orderByPostedAt(Builder $query, string $direction = 'desc'): Builder
+    {
+        return $direction === 'asc'
+            ? $query->orderByRaw('coalesce(payout_paid_at, created_at) asc')->orderBy('id')
+            : $query->orderByRaw('coalesce(payout_paid_at, created_at) desc')->orderByDesc('id');
+    }
+
+    protected function postedAt(): Attribute
+    {
+        return Attribute::get(fn () => $this->payout_paid_at ?? $this->created_at);
+    }
+
+    protected function notes(): Attribute
+    {
+        return Attribute::get(fn (?string $value): ?string => $this->type === 'withdrawal'
+            && $this->payout_status === null
+            && str_starts_with($value ?? '', 'Pencairan saldo tabungan sampah (')
+                ? 'Pencairan saldo tabungan sampah'
+                : $value);
+    }
+
+    public function withdrawalChannel(): string
+    {
+        return $this->payout_channel ?? $this->receipt_snapshot['channel'] ?? 'tunai';
+    }
+
+    public function withdrawalChannelLabel(): string
+    {
+        return DisbursementService::CHANNELS[$this->withdrawalChannel()] ?? DisbursementService::CHANNELS['tunai'];
+    }
 
     #[Scope]
     protected function inPeriod(Builder $query, string $period): Builder
@@ -49,7 +120,7 @@ class Transaction extends Model
             default => null,
         };
 
-        return $start ? $query->where($query->getModel()->qualifyColumn('created_at'), '>=', $start->utc()) : $query;
+        return $start ? $query->whereRaw('coalesce(payout_paid_at, created_at) >= ?', [$start->utc()]) : $query;
     }
 
     #[Scope]
@@ -78,21 +149,36 @@ class Transaction extends Model
     /** @return array<string, mixed> */
     public function receiptData(): array
     {
-        if ($this->receipt_snapshot !== null) {
-            $data = $this->receipt_snapshot;
-            if (! isset($data['channelLabel'])) {
-                $data['channelLabel'] = 'Tunai di Posko RT';
-            }
-            if (! isset($data['whatsappUrl']) && ! empty($data['residentPhone'])) {
-                $data['whatsappUrl'] = DisbursementService::generateWhatsAppUrl((string) $data['residentPhone'], $data);
-            }
-
-            return $data;
+        if ($this->payout_status === self::PAYOUT_PENDING || $this->payout_status === self::PAYOUT_CANCELLED) {
+            throw new \LogicException('Only posted transactions have receipts.');
         }
 
+        $data = $this->receipt_snapshot ?? $this->buildReceiptData();
+
+        if ($this->reversal_of_id !== null) {
+            $data['reversalOfId'] = $this->reversal_of_id;
+        }
+
+        if ($this->type === 'withdrawal') {
+            $data['channel'] = $this->withdrawalChannel();
+            $data['channelLabel'] = $this->withdrawalChannelLabel();
+            $data['notes'] = $this->notes;
+            unset($data['whatsappUrl']);
+        }
+
+        if (! isset($data['whatsappUrl']) && ! empty($data['residentPhone'])) {
+            $data['whatsappUrl'] = DisbursementService::generateWhatsAppUrl((string) $data['residentPhone'], $data);
+        }
+
+        return $data;
+    }
+
+    /** @return array<string, mixed> */
+    private function buildReceiptData(): array
+    {
         $this->loadMissing(['resident', 'officer', 'items.category']);
 
-        $data = [
+        return [
             'id' => $this->id, 'type' => $this->type,
             'residentName' => $this->resident?->full_name ?? '-',
             'residentPhone' => $this->resident?->phone_number ?? '',
@@ -106,15 +192,8 @@ class Transaction extends Model
             'totalAmount' => $this->total_amount, 'newBalance' => $this->balance_after,
             'notes' => $this->notes,
             'residentApprovedAt' => $this->resident_approved_at?->toIso8601String(),
-            'date' => $this->created_at->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i'),
-            'channelLabel' => 'Tunai di Posko RT',
+            'date' => $this->posted_at->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i'),
         ];
-
-        if (! empty($data['residentPhone'])) {
-            $data['whatsappUrl'] = DisbursementService::generateWhatsAppUrl((string) $data['residentPhone'], $data);
-        }
-
-        return $data;
     }
 
     public function resident()

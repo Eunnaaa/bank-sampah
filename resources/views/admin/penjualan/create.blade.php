@@ -1,11 +1,25 @@
 @extends('layouts.admin')
 
 @section('admin_content')
+@php
+    $previousItems = collect(old('items', []))->filter(fn ($item) => is_array($item)
+        && is_string($item['category_id'] ?? null)
+        && is_numeric($item['weight'] ?? null)
+        && is_numeric($item['selling_price_per_unit'] ?? null))
+        ->map(fn ($item) => [
+            'category_id' => $item['category_id'],
+            'weight' => $item['weight'],
+            'selling_price' => $item['selling_price_per_unit'],
+        ])->values()->all();
+    $initialItems = $previousItems ?: [[
+        'category_id' => $inventorySummary->first()['category_id'] ?? '',
+        'weight' => min(1, $inventorySummary->first()['stock_weight'] ?? 1),
+        'selling_price' => $inventorySummary->first()['buying_price'] ?? 0,
+    ]];
+@endphp
 <div style="max-width: 900px; margin: 0 auto;" x-data="{
     categories: {{ Js::from($inventorySummary) }},
-    items: [
-        { category_id: '{{ $inventorySummary->first()['category_id'] ?? '' }}', weight: {{ min(1, $inventorySummary->first()['stock_weight'] ?? 1) }}, selling_price: {{ $inventorySummary->first()['buying_price'] ?? 0 }} }
-    ],
+    items: {{ Js::from($initialItems) }},
 
     addItem() {
         if (this.categories.length > 0) {
@@ -75,6 +89,7 @@
     @else
     <form method="POST" action="{{ route('admin.sales.store') }}" style="display: flex; flex-direction: column; gap: 20px;">
         @csrf
+        <input type="hidden" name="request_id" value="{{ old('request_id', Str::uuid()) }}">
 
         <!-- Card 1: Informasi Pembeli & Tanggal -->
         <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
@@ -96,13 +111,15 @@
                 </div>
 
                 <div>
-                    <label style="display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                    <label style="display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;" for="sale-date">
                         Tanggal Penjualan <span style="color: #ef4444;">*</span>
                     </label>
                     <input
                         type="date"
+                        id="sale-date"
                         name="sale_date"
-                        value="{{ old('sale_date', now()->format('Y-m-d')) }}"
+                        max="{{ now(config('app.business_timezone'))->toDateString() }}"
+                        value="{{ old('sale_date', now(config('app.business_timezone'))->toDateString()) }}"
                         required
                         class="calc-input"
                         style="height: 44px; width: 100%; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 0 14px; font-size: 14px;"
@@ -225,7 +242,7 @@
                 </div>
 
             </div>
-            <p>Modal dan laba kotor dihitung saat penjualan disimpan, dari setoran tertua yang masih tersedia.</p>
+            <p>Modal dihitung dari setoran tertua yang tersedia pada tanggal jual. Pilih tanggal yang sama atau lebih baru dari penjualan terakhir untuk tiap komoditas.</p>
 
             <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.15); display: flex; justify-content: flex-end; gap: 12px;">
                 <a href="{{ route('admin.sales.index') }}" style="padding: 10px 20px; background: rgba(255,255,255,0.12); color: white; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 14px;">

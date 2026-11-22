@@ -32,21 +32,33 @@
         <article class="terms-card">
             <div class="terms-card-header">
                 <span class="terms-num">02</span>
-                <h2>SOP Pencairan Saldo (Tarik Tunai)</h2>
+                <h2>SOP Pencairan Saldo</h2>
             </div>
-            <p>Hanya petugas berwenang (Administrator/Bendahara) yang berhak mengeksekusi pencairan saldo tunai:</p>
+            <p>Pengurus menangani penyaluran tunai, transfer bank, atau dompet digital sesuai pilihan warga.</p>
             <ul>
                 <li>Pastikan saldo nasabah mencukupi dan verifikasi identitas pemegang rekening.</li>
                 <li>Warga membuka menu Profil, memilih nominal penarikan, dan mengonfirmasi PIN untuk membuat kode persetujuan yang berlaku 10 menit.</li>
-                <li>Masukkan kode warga dan konfirmasi kata sandi admin pada formulir tarik tunai.</li>
-                <li>Cocokkan bukti pencairan dan serahkan uang tunai sekali untuk setiap ID transaksi. Jika muncul pesan sudah diproses, jangan serahkan uang lagi.</li>
-                <li>Setiap transaksi penarikan akan dicatat dalam Log Audit resmi dan mengurangi liabilitas kas secara real-time.</li>
+                <li>Di menu Warga, masukkan kode persetujuan dan kata sandi pengurus untuk menahan saldo.</li>
+                <li>Periksa metode dan tujuan penyaluran, lalu salurkan dana sekali untuk setiap ID transaksi.</li>
+                <li>Setelah penyaluran berhasil, pilih <strong>Konfirmasi Dana Disalurkan</strong> untuk menerbitkan bukti. Jika penyaluran batal, pilih <strong>Batalkan dan Kembalikan Saldo</strong>.</li>
             </ul>
         </article>
 
         <article class="terms-card">
             <div class="terms-card-header">
                 <span class="terms-num">03</span>
+                <h2>Koreksi Transaksi</h2>
+            </div>
+            <ul>
+                <li>Untuk memperbaiki setoran, buka <strong>Laporan</strong>, pilih <strong>Koreksi</strong> pada setoran terkait, lalu isi alasannya.</li>
+                <li>Untuk memperbaiki penjualan, buka nota di menu <strong>Penjualan</strong>. Pastikan barang sudah kembali ke gudang atau masih tersedia sebelum memilih <strong>Balik Penjualan</strong>.</li>
+                <li>Jika stok setoran sudah terjual, koreksi penjualan terkait terlebih dahulu. Mulai dari penjualan terbaru untuk komoditas itu.</li>
+            </ul>
+        </article>
+
+        <article class="terms-card">
+            <div class="terms-card-header">
+                <span class="terms-num">04</span>
                 <h2>Referensi Kebijakan &amp; Kepatuhan</h2>
             </div>
             <p>Seluruh aturan main operasional, hak perlindungan data warga sesuai UU PDP, dan pembagian hasil mengacu pada dokumen resmi:</p>

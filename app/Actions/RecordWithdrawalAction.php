@@ -34,7 +34,7 @@ class RecordWithdrawalAction
             $codeHash = hash('sha256', $authorizationCode);
             $requestHash = hash('sha256', json_encode(['withdrawal', $residentId, $adminId, $amount, $notes, $codeHash], JSON_THROW_ON_ERROR));
             if ($existing = Transaction::replayRequest($requestId, $requestHash)) {
-                return ['transaction_id' => $existing->id, 'withdrawn_amount' => $existing->total_amount, 'remaining_balance' => $existing->balance_after, 'replayed' => true, 'receipt' => $existing->receiptData()];
+                return ['transaction_id' => $existing->id, 'withdrawn_amount' => $existing->total_amount, 'remaining_balance' => $existing->balance_after, 'replayed' => true];
             }
 
             $approval = $resident->withdrawal_approval;
@@ -63,20 +63,17 @@ class RecordWithdrawalAction
                 'officer_id' => $adminId,
                 'type' => 'withdrawal',
                 'total_amount' => $amount,
-                'notes' => $notes ?: "Pencairan saldo tabungan sampah ({$channelLabel})",
+                'notes' => $notes,
                 'resident_approved_at' => $approval['approved_at'],
+                'payout_status' => Transaction::PAYOUT_PENDING,
+                'payout_channel' => $channel,
+                'payout_destination' => $channel === 'tunai' ? null : $channelLabel,
             ]);
 
             $resident->withdrawal_approval = null;
             $resident->save();
             $resident->decrement('balance', $amount);
             $tx->update(['balance_after' => $resident->balance]);
-
-            $receipt = $tx->receiptData();
-            $receipt['channel'] = $channel;
-            $receipt['channelLabel'] = $channelLabel;
-            $receipt['whatsappUrl'] = DisbursementService::generateWhatsAppUrl($resident->phone_number, $receipt);
-            $tx->update(['receipt_snapshot' => $receipt]);
 
             AuditLog::create([
                 'id' => Str::uuid(),
@@ -86,7 +83,7 @@ class RecordWithdrawalAction
                 'action' => 'RECORD_WITHDRAWAL',
                 'target_type' => 'transaction',
                 'target_id' => $tx->id,
-                'details' => "Pencairan saldo [{$channelLabel}] Rp ".number_format($amount, 0, ',', '.').' (Sisa saldo: Rp '.number_format($resident->balance, 0, ',', '.').')',
+                'details' => 'Pengajuan pencairan Rp '.number_format($amount, 0, ',', '.').' · '.$tx->withdrawalChannelLabel(),
                 'ip_address' => request()->ip(),
             ]);
 
@@ -95,7 +92,6 @@ class RecordWithdrawalAction
                 'withdrawn_amount' => $amount,
                 'remaining_balance' => $resident->balance,
                 'replayed' => false,
-                'receipt' => $receipt,
             ];
         });
     }

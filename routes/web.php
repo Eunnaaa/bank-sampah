@@ -107,6 +107,10 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
         Route::post('/warga/{id}/undangan', [ResidentController::class, 'invite'])->name('residents.invite');
         Route::post('/warga/{id}/reset-pin', [ResidentController::class, 'resetPin'])->name('residents.reset-pin');
         Route::post('/warga/tarik', [ResidentController::class, 'withdraw'])->name('residents.withdraw')->middleware('throttle:withdrawals');
+        Route::post('/pencairan/{id}/status', [ResidentController::class, 'resolveWithdrawal'])->name('withdrawals.resolve')->whereUuid('id');
+        Route::get('/setoran/{id}/koreksi', [WeighingController::class, 'showReversal'])->name('deposits.reversal.show')->whereUuid('id');
+        Route::post('/setoran/{id}/koreksi', [WeighingController::class, 'reverse'])->name('deposits.reversal.store')->whereUuid('id');
+        Route::post('/penjualan/{id}/koreksi', [OfftakerSaleController::class, 'reverse'])->name('sales.reverse')->whereUuid('id');
         Route::post('/jadwal-operasional', [AdminDashboardController::class, 'updateSchedule'])->name('schedule.update');
         Route::post('/kategori', [CategoryController::class, 'store'])->name('categories.store');
         Route::put('/kategori/{id}', [CategoryController::class, 'update'])->name('categories.update');

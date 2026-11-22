@@ -24,20 +24,7 @@
     },
 
     get waUrl() {
-        if (!this.receiptData) return '#';
-        let phone = (this.receiptData.residentPhone || '').replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '62' + phone.slice(1);
-        if (!phone.startsWith('62')) phone = '62' + phone;
-
-        const isDeposit = (this.receiptData.type || 'deposit') === 'deposit';
-        let msg = '';
-        if (isDeposit) {
-            const lines = (this.receiptData.items || []).map(it => `• ${it.name}: ${it.weight} ${it.unit} × Rp ${Number(it.price).toLocaleString('id-ID')} = *Rp ${Number(it.subtotal).toLocaleString('id-ID')}*`).join('\n');
-            msg = `*STRUK DIGITAL SETORAN BANK SAMPAH*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n\n*Rincian Setoran:*\n${lines}\n------------------------------------\n*Total Setoran Masuk:* *Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n*Saldo Setelah Transaksi:* *Rp ${this.receiptData.newBalance == null ? 'Tidak tersedia' : Number(this.receiptData.newBalance).toLocaleString('id-ID')}*\n\n*Terima kasih atas kontribusi aktif Anda menjaga kebersihan lingkungan!*`;
-        } else {
-            msg = `*BUKTI PENCAIRAN SALDO TUNAI*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n------------------------------------\n*Nominal Dicairkan:* *-Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n*Saldo Setelah Transaksi:* *Rp ${this.receiptData.newBalance == null ? 'Tidak tersedia' : Number(this.receiptData.newBalance).toLocaleString('id-ID')}*\n*Catatan:* ${this.receiptData.notes || 'Pencairan tunai di Pos RT'}\n\n*Pencairan dana tabungan bank sampah telah berhasil diproses.*`;
-        }
-        return `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msg)}`;
+        return this.receiptData?.whatsappUrl || '#';
     }
 }">
 
@@ -112,7 +99,11 @@
                 <strong>Rp {{ number_format($resident->balance, 0, ',', '.') }}</strong>
             </div>
             <div class="metric-foot">
-                <span>Siap dicairkan tunai di pos RT</span>
+                @if($pendingWithdrawalAmount > 0)
+                    <span>Rp {{ number_format($pendingWithdrawalAmount, 0, ',', '.') }} menunggu penyaluran</span>
+                @else
+                    <span>Dapat diajukan untuk pencairan</span>
+                @endif
             </div>
         </article>
 
@@ -309,18 +300,18 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                     <div>
                         <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #173f35;">Komposisi Sampah Terpilah</h3>
-                        <small style="color: #64748b; font-size: 13px;">Rincian jenis komoditas sampah dan akumulasi nilai rupiah keluarga</small>
+                        <small style="color: #64748b; font-size: 13px;">Rincian jenis komoditas sampah dan proporsi per satuan dan nilai setoran</small>
                     </div>
                     <a href="{{ route('warga.katalog') }}" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Lihat Katalog Lengkap →</a>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 14px;">
                     @php
-                        $totalWeightAll = max($resident->total_waste_weight_kg, 0.01);
+                        $quantityByUnit = collect($categoryBreakdown)->groupBy('unit')->map->sum('weight');
                     @endphp
                     @forelse($categoryBreakdown as $cat)
                     @php
-                        $pct = min(100, round(($cat['weight'] / $totalWeightAll) * 100));
+                        $pct = min(100, round(($cat['weight'] / max($quantityByUnit[$cat['unit']], 0.01)) * 100));
                     @endphp
                     <div style="padding: 12px 14px; background: #fbfdfb; border: 1px solid #edf2ee; border-radius: 10px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
@@ -451,7 +442,7 @@
                         </span>
                     </div>
 
-                    <!-- Outflow: Pencairan Tunai -->
+                    <!-- Outflow: Pencairan -->
                     <div style="padding: 12px 14px; background: #fff5f5; border: 1px solid #fed7d7; border-radius: 10px; display: flex; align-items: center; justify-content: space-between;">
                         <div>
                             <span style="font-size: 12px; color: #991b1b; font-weight: 600;">Total Saldo Dicairkan (Debit)</span>
@@ -486,17 +477,17 @@
                             </div>
                             <div style="min-width: 0;">
                                 <a href="javascript:void(0)" @click="viewReceipt('{{ $tx->id }}')" style="font-weight: 700; color: #173f35; text-decoration: none; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px;" title="Klik untuk lihat struk digital">
-                                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : 'Pencairan Tabungan Tunai' }}</span>
+                                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $tx->reversal_of_id ? 'Koreksi Setoran' : ($tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : $tx->withdrawalChannelLabel()) }}</span>
                                     <x-icon name="file-text" size="13" class="text-emerald-600" />
                                 </a>
                                 <div style="color: #64748b; font-size: 11.5px; margin-top: 1px;">
-                                    {{ $tx->created_at->diffForHumans() }} · Petugas: {{ $tx->officer?->full_name ?? 'Petugas RT' }}
+                                    {{ $tx->posted_at->diffForHumans() }} · Petugas: {{ $tx->officer?->full_name ?? 'Petugas RT' }}
                                 </div>
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0; padding-left: 10px;">
                             <span style="font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 6px; display: inline-block; {{ $tx->type === 'deposit' ? 'color: #15803d; background: #ecfdf5; border: 1px solid #bbf7d0;' : 'color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca;' }}">
-                                {{ $tx->type === 'deposit' ? '+' : '-' }}Rp {{ number_format($tx->total_amount, 0, ',', '.') }}
+                                {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                             </span>
                         </div>
                     </div>
@@ -529,6 +520,10 @@
                         <span style="color: #64748b;">Tanggal:</span>
                         <strong x-text="receiptData?.date" style="color: #1e293b;"></strong>
                     </div>
+                    <div x-show="receiptData?.reversalOfId">
+                        <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
+                        <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
+                    </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Nasabah:</span>
                         <strong x-text="receiptData?.residentName" style="color: #173f35;"></strong>
@@ -552,7 +547,7 @@
                     </div>
 
                     <div style="border-top: 1.5px solid #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 1rem; color: #166534;">
-                        <strong x-text="receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan Tunai:'"></strong>
+                        <strong x-text="receiptData?.reversalOfId ? 'Pengurangan Saldo:' : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan:'"></strong>
                         <strong x-text="'Rp ' + Number(receiptData?.totalAmount).toLocaleString('id-ID')"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.9rem; color: #15803d;">

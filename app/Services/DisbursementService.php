@@ -62,6 +62,18 @@ class DisbursementService
         $officer = (string) ($receipt['officerName'] ?? 'Pengurus RT');
         $type = (string) ($receipt['type'] ?? 'withdrawal');
 
+        if (isset($receipt['reversalOfId'])) {
+            return "*BUKTI KOREKSI SETORAN*\n"
+                ."No. Koreksi: #{$id}\n"
+                ."Setoran Asal: {$receipt['reversalOfId']}\n"
+                ."Nasabah: {$name}\n"
+                .'Alasan: '.($receipt['notes'] ?? '-')."\n"
+                ."Perubahan Saldo: Rp {$amount}\n"
+                ."Saldo Setelah Koreksi: Rp {$newBalance}\n"
+                ."Waktu: {$date} WIB\n"
+                ."Pengurus: {$officer}";
+        }
+
         if ($type === 'deposit') {
             $itemsList = '';
             if (! empty($receipt['items']) && is_array($receipt['items'])) {
@@ -75,7 +87,7 @@ class DisbursementService
             }
 
             return "🧾 *BUKTI SETORAN SAMPAH*\n"
-                ."*Bank Sampah RT 05 / RW 08*\n"
+                ."*Bank Sampah Warga*\n"
                 ."━━━━━━━━━━━━━━━━━━━━━━\n"
                 ."🆔 *No. Transaksi:* #{$id}\n"
                 ."👤 *Nasabah:* {$name}\n"
@@ -91,7 +103,7 @@ class DisbursementService
         $channelLabel = (string) ($receipt['channelLabel'] ?? $receipt['channel'] ?? 'Tunai di Posko RT');
 
         return "🧾 *BUKTI PENCAIRAN TABUNGAN SAMPAH*\n"
-            ."*Bank Sampah RT 05 / RW 08*\n"
+            ."*Bank Sampah Warga*\n"
             ."━━━━━━━━━━━━━━━━━━━━━━\n"
             ."🆔 *No. Transaksi:* #{$id}\n"
             ."👤 *Nasabah:* {$name}\n"

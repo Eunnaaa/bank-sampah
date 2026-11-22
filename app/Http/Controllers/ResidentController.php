@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Actions\RecordWithdrawalAction;
+use App\Actions\ResolveWithdrawalAction;
 use App\Http\Requests\WithdrawBalanceRequest;
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Models\Transaction;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -26,8 +28,8 @@ class ResidentController extends Controller
             $cleanQ = preg_replace('/\D/', '', $q);
 
             $query->where(function ($sub) use ($q, $cleanQ) {
-                $sub->where('full_name', 'ilike', "%{$q}%")
-                    ->orWhere('house_number', 'ilike', "%{$q}%")
+                $sub->whereLike('full_name', "%{$q}%")
+                    ->orWhereLike('house_number', "%{$q}%")
                     ->orWhere('phone_number', 'like', "%{$q}%");
 
                 if ($cleanQ !== '') {
@@ -38,8 +40,12 @@ class ResidentController extends Controller
         }
 
         $residents = $query->orderBy('full_name')->paginate(15)->withQueryString();
+        $pendingPayouts = auth()->user()->isAdmin()
+            ? Transaction::forTenant(auth()->user()->tenant_id)->pendingPayout()->with('resident')
+                ->oldest()->orderBy('id')->paginate(10, pageName: 'payout_page')->withQueryString()
+            : null;
 
-        return view('admin.warga', compact('residents'));
+        return view('admin.warga', compact('residents', 'pendingPayouts'));
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
@@ -200,9 +206,9 @@ class ResidentController extends Controller
     public function history(string $id)
     {
         $resident = Profile::forTenant(auth()->user()->tenant_id)->where('id', $id)->where('role', 'resident')->firstOrFail();
-        $transactions = $resident->transactions()
+        $transactions = $resident->transactions()->posted()
             ->with(['items.category', 'officer'])
-            ->orderByDesc('created_at')
+            ->orderByPostedAt()
             ->take(30)
             ->get();
 
@@ -216,7 +222,10 @@ class ResidentController extends Controller
                 'balance' => $resident->balance,
                 'has_pin' => ! empty($resident->pin_hash),
             ],
-            'transactions' => $transactions,
+            'transactions' => $transactions->map(fn (Transaction $transaction): array => $transaction->toArray() + [
+                'whatsapp_url' => $transaction->setRelation('resident', $resident)->receiptData()['whatsappUrl'] ?? '',
+                'channel_label' => $transaction->type === 'withdrawal' ? $transaction->withdrawalChannelLabel() : null,
+            ]),
         ]);
     }
 
@@ -236,17 +245,25 @@ class ResidentController extends Controller
             );
 
             $request->session()->forget(['success', 'info']);
-            $channelLabel = $result['receipt']['channelLabel'] ?? 'Tunai di Posko RT';
             $message = $result['replayed']
-                ? 'Transaksi '.$result['transaction_id'].' sudah diproses sebelumnya. Jangan lakukan penyaluran dana lagi.'
-                : 'Pencairan Rp '.number_format($result['withdrawn_amount'], 0, ',', '.')." ({$channelLabel}) berhasil dicatat. ID transaksi: ".$result['transaction_id'].'. Selesaikan penyaluran dana sesuai metode yang disetujui.';
+                ? 'Permintaan '.$result['transaction_id'].' sudah diproses sebelumnya. Periksa statusnya sebelum menyalurkan dana.'
+                : 'Saldo Rp '.number_format($result['withdrawn_amount'], 0, ',', '.').' ditahan. Konfirmasi setelah dana disalurkan.';
 
-            return back()->with($result['replayed'] ? 'info' : 'success', $message)
-                ->with('withdrawal_receipt', $result['receipt']);
+            return redirect()->route('admin.residents.index')->with($result['replayed'] ? 'info' : 'success', $message);
         } catch (UniqueConstraintViolationException $exception) {
             return back()->with('error', 'Identitas transaksi sudah digunakan. Muat ulang formulir.');
         } catch (ModelNotFoundException|\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }
+    }
+
+    public function resolveWithdrawal(Request $request, ResolveWithdrawalAction $action, string $id): RedirectResponse
+    {
+        $validated = $request->validate(['status' => 'required|in:paid,cancelled']);
+        $transaction = $action->execute($request->user(), $id, $validated['status']);
+
+        return $transaction->payout_status === Transaction::PAYOUT_PAID
+            ? back()->with('success', 'Penyaluran dana terkonfirmasi.')->with('withdrawal_receipt', $transaction->receiptData())
+            : back()->with('success', 'Pencairan dibatalkan. Saldo warga dikembalikan.');
     }
 }

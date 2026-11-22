@@ -22,7 +22,7 @@
         <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px dashed #e2e8f0; padding-bottom: 20px; margin-bottom: 24px;">
             <div>
                 <span style="font-size: 11px; font-weight: 800; color: #0369a1; background: #e0f2fe; padding: 2px 8px; border-radius: 6px;">
-                    BUKTI PENJUALAN KOMODITAS (B2B OFFTAKER)
+                    {{ $sale->reversal_of_id ? 'BUKTI KOREKSI PENJUALAN' : 'BUKTI PENJUALAN KOMODITAS (B2B OFFTAKER)' }}
                 </span>
                 <h1 style="margin: 8px 0 0; font-size: 22px; font-weight: 900; color: #173f35;">
                     Bank Sampah RT {{ $sale->tenant?->rt ?? '05' }} / RW {{ $sale->tenant?->rw ?? '08' }}
@@ -42,6 +42,12 @@
             </div>
         </div>
 
+        @if($sale->reversal_of_id)
+            <p>Penjualan asal <a href="{{ route('admin.sales.show', $sale->reversal_of_id) }}">#{{ strtoupper(substr($sale->reversal_of_id, 0, 8)) }}</a></p>
+        @elseif($sale->reversal)
+            <p>Penjualan ini sudah dikoreksi. <a href="{{ route('admin.sales.show', $sale->reversal) }}">Lihat nota koreksi</a></p>
+        @endif
+
         <!-- Info Pembeli & Petugas -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; background: #f8fafc; border-radius: 12px; padding: 16px; margin-bottom: 24px;">
             <div>
@@ -60,7 +66,7 @@
                 <small style="color: #64748b; font-size: 11.5px; font-weight: 700; text-transform: uppercase;">Status Pembayaran</small>
                 <div style="margin-top: 2px;">
                     <span style="background: #dcfce7; color: #15803d; font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 6px;">
-                        Lunas Masuk Kas
+                        {{ $sale->reversal_of_id ? 'Koreksi Tercatat' : ($sale->reversal ? 'Sudah Dikoreksi' : 'Lunas Masuk Kas') }}
                     </span>
                 </div>
             </div>
@@ -97,7 +103,7 @@
                         Rp {{ number_format($it->subtotal, 0, ',', '.') }}
                     </td>
                     <td style="padding: 12px 8px; text-align: right; font-weight: 800; color: #15803d; font-size: 12.5px;">
-                        +Rp {{ number_format($it->profit_subtotal, 0, ',', '.') }}
+                        Rp {{ number_format($it->profit_subtotal, 0, ',', '.') }}
                     </td>
                 </tr>
                 @endforeach
@@ -115,12 +121,12 @@
                 <span>Rp {{ number_format($sale->total_cost, 0, ',', '.') }}</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 16px; font-weight: 800; color: #047857; border-top: 1px solid #cbd5e1; padding-top: 8px;">
-                <span>Total Kas Diterima (Pengepul):</span>
+                <span>{{ $sale->reversal_of_id ? 'Koreksi Nilai Penjualan' : 'Total Kas Diterima (Pengepul)' }}:</span>
                 <span>Rp {{ number_format($sale->total_revenue, 0, ',', '.') }}</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 16px; font-weight: 900; color: #15803d; background: #dcfce7; padding: 8px 12px; border-radius: 8px; margin-top: 4px;">
                 <span>Laba Kotor Kas RT:</span>
-                <span>+Rp {{ number_format($sale->gross_profit, 0, ',', '.') }}</span>
+                <span>Rp {{ number_format($sale->gross_profit, 0, ',', '.') }}</span>
             </div>
         </div>
 
@@ -134,5 +140,14 @@
             Dokumen ini merupakan bukti sah pencatatan penjualan komoditas daur ulang pada Sistem Informasi Si-BankSampah RT {{ $sale->tenant?->rt ?? '05' }} / RW {{ $sale->tenant?->rw ?? '08' }}.
         </div>
     </div>
+    @can('admin-only')
+        @if(!$sale->reversal_of_id && !$sale->reversal)
+            <section class="table-card no-print" style="padding: 20px; margin-top: 20px;">
+                <x-reversal-form :action="route('admin.sales.reverse', $sale)" label="Balik Penjualan">
+                    <p>Koreksi mengembalikan stok dan membalik nilai penjualan. Pastikan barang belum keluar atau sudah kembali ke gudang.</p>
+                </x-reversal-form>
+            </section>
+        @endif
+    @endcan
 </div>
 @endsection

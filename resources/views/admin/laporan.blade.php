@@ -23,16 +23,7 @@
     },
 
     get waUrl() {
-        if (!this.receiptData) return '#';
-        let phone = this.receiptData.residentPhone.replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '62' + phone.slice(1);
-        if (!phone.startsWith('62')) phone = '62' + phone;
-
-        const lines = this.receiptData.items.map(it => `• ${it.name}: ${it.weight} ${it.unit} × Rp ${Number(it.price).toLocaleString('id-ID')} = *Rp ${Number(it.subtotal).toLocaleString('id-ID')}*`).join('\n');
-        const text = encodeURIComponent(
-            `*STRUK DIGITAL BANK SAMPAH*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n\n*Rincian Setoran:*\n${lines}\n------------------------------------\n*Total Transaksi Ini:* *Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n*Saldo Setelah Transaksi:* *Rp ${this.receiptData.newBalance == null ? 'Tidak tersedia' : Number(this.receiptData.newBalance).toLocaleString('id-ID')}*\n\n*Terima kasih atas kontribusi aktif Anda memilah sampah di lingkungan kita!*`
-        );
-        return `https://api.whatsapp.com/send?phone=${phone}&text=${text}`;
+        return this.receiptData?.whatsappUrl || '#';
     }
 }">
     <div class="page-header">
@@ -75,7 +66,7 @@
         <div class="stat-card">
             <span class="stat-icon"><x-icon name="dollar-sign" size="18" /></span>
             <div class="stat-data">
-                <small>Total Pencairan Tunai</small>
+                <small>Total Pencairan</small>
                 <strong>Rp {{ number_format($totalWithdrawal, 0, ',', '.') }}</strong>
                 <span>Dana tabungan yang ditarik warga</span>
             </div>
@@ -137,16 +128,17 @@
                 @forelse($transactions as $tx)
                 <tr style="border-bottom: 1px solid #f0f0f0; font-size: 0.9rem;">
                     <td style="padding: 12px 16px; color: #555; white-space: nowrap;">
-                        {{ $tx->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}
+                        {{ $tx->posted_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}
                     </td>
                     <td style="padding: 12px 16px;">
                         @if($tx->type === 'deposit')
                             <span style="background: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;">
-                                <x-icon name="deposit" size="12" /> SETORAN
+                                <x-icon name="deposit" size="12" /> {{ $tx->reversal_of_id ? 'KOREKSI SETORAN' : 'SETORAN' }}
+                                @if($tx->reversal_exists) <small>Sudah dikoreksi</small> @endif
                             </span>
                         @else
                             <span style="background: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;">
-                                <x-icon name="withdrawal" size="12" /> PENCAIRAN
+                                <x-icon name="withdrawal" size="12" /> {{ $tx->withdrawalChannelLabel() }}
                             </span>
                         @endif
                     </td>
@@ -160,11 +152,11 @@
                                 <span>{{ $it->category?->name }}: <b>{{ $it->weight }} {{ $it->category?->unit }}</b></span>{{ !$loop->last ? ' · ' : '' }}
                             @endforeach
                         @else
-                            <span style="color: #64748b;">{{ $tx->notes ?? 'Penarikan tunai' }}</span>
+                            <span style="color: #64748b;">{{ $tx->notes ?? $tx->withdrawalChannelLabel() }}</span>
                         @endif
                     </td>
-                    <td style="padding: 12px 16px; text-align: right; font-weight: 700; font-size: 0.95rem;" :style="'color: ' + ('{{ $tx->type }}' === 'deposit' ? '#166534' : '#991b1b')">
-                        {{ $tx->type === 'deposit' ? '+' : '-' }}Rp {{ number_format($tx->total_amount, 0, ',', '.') }}
+                    <td style="padding: 12px 16px; text-align: right; font-weight: 700; font-size: 0.95rem; color: {{ $tx->isDepositCredit() ? '#166534' : '#991b1b' }}">
+                        {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                     </td>
                     <td style="padding: 12px 16px; color: #64748b; font-size: 0.85rem;">
                         {{ $tx->officer?->full_name ?? '-' }}
@@ -173,6 +165,13 @@
                         <button type="button" class="btn-outline-small" @click="viewReceipt('{{ $tx->id }}')" style="padding: 4px 8px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;" title="Lihat Struk Transaksi">
                             <x-icon name="receipt" size="13" /> Struk
                         </button>
+                        @can('admin-only')
+                            @if($tx->type === 'deposit')
+                                <a href="{{ route('admin.deposits.reversal.show', $tx->reversal_of_id ?? $tx->id) }}" class="btn-outline-small">
+                                    {{ $tx->reversal_of_id || $tx->reversal_exists ? 'Lihat Koreksi' : 'Koreksi' }}
+                                </a>
+                            @endif
+                        @endcan
                     </td>
                 </tr>
                 @empty
@@ -206,6 +205,10 @@
                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                             <span>Tanggal:</span>
                             <strong x-text="receiptData?.date"></strong>
+                        </div>
+                        <div x-show="receiptData?.reversalOfId">
+                            <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
+                            <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
                         </div>
                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                             <span>Nasabah:</span>

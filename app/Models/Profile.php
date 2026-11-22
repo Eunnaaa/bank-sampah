@@ -100,7 +100,7 @@ class Profile extends Authenticatable
 
     public function getTotalWasteWeightKgAttribute(): float
     {
-        return (float) TransactionItem::join('transactions', 'transactions.id', '=', 'transaction_items.transaction_id')
+        return (float) TransactionItem::inKilograms()->join('transactions', 'transactions.id', '=', 'transaction_items.transaction_id')
             ->where('transactions.resident_id', $this->id)
             ->where('transactions.type', 'deposit')
             ->sum('transaction_items.weight');
@@ -113,12 +113,12 @@ class Profile extends Authenticatable
 
     public function getDepositCountAttribute(): int
     {
-        return $this->transactions()->where('type', 'deposit')->count();
+        return $this->transactions()->activeDeposit()->count();
     }
 
     public function getWithdrawalCountAttribute(): int
     {
-        return $this->transactions()->where('type', 'withdrawal')->count();
+        return $this->transactions()->posted()->where('type', 'withdrawal')->count();
     }
 
     /**
@@ -131,6 +131,7 @@ class Profile extends Authenticatable
             ->where('transactions.resident_id', $this->id)
             ->where('transactions.type', 'deposit')
             ->groupBy('waste_categories.name', 'waste_categories.unit')
+            ->havingRaw('SUM(transaction_items.weight) > 0')
             ->selectRaw('COALESCE(waste_categories.name, ?) as name, COALESCE(waste_categories.unit, ?) as unit, SUM(transaction_items.weight) as weight, SUM(transaction_items.subtotal) as subtotal', ['Komoditas Lainnya', 'kg'])
             ->get()
             ->map(fn ($r): array => [

@@ -158,8 +158,11 @@ class FinalizationTest extends TestCase
         $this->actingAs($admin);
 
         $first = $this->postJson('/admin/timbang', $request)->assertOk();
+        $nextRequestId = $first->headers->get('X-Next-Request-ID');
+        $this->assertTrue(Str::isUuid($nextRequestId));
+        $this->assertNotSame($request['request_id'], $nextRequestId);
         $this->postJson('/admin/timbang', $request)->assertOk()->assertExactJson($first->json());
-        $request['request_id'] = (string) Str::uuid();
+        $request['request_id'] = $nextRequestId;
         $this->postJson('/admin/timbang', $request)->assertOk();
         $request['request_id'] = Transaction::findOrFail($first->json('data.transaction_id'))->request_id;
         $this->postJson('/admin/timbang', $request)->assertOk()->assertJsonPath('data.new_balance', 3500);

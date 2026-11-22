@@ -69,6 +69,8 @@ return [
 
     'business_timezone' => env('APP_BUSINESS_TIMEZONE', 'Asia/Jakarta'),
 
+    'public_tenant_code' => env('APP_PUBLIC_TENANT_CODE', 'bs-rt05-rw08'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

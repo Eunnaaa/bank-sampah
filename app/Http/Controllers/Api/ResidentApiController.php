@@ -46,6 +46,7 @@ class ResidentApiController extends Controller
                 'name' => $resident->full_name,
                 'phone' => $resident->phone_number,
                 'balance' => (int) $resident->balance,
+                'pending_withdrawal_amount' => (int) $resident->transactions()->pendingPayout()->sum('total_amount'),
                 'total_weight_kg' => $resident->total_waste_weight_kg,
                 'total_co2_kg' => $resident->total_co2_saved_kg,
                 'deposit_count' => $resident->deposit_count,
@@ -67,13 +68,14 @@ class ResidentApiController extends Controller
         }
 
         $type = (string) $request->input('type');
-        $txQuery = $resident->transactions()->with(['items.category', 'officer']);
+        $txQuery = $resident->transactions()->posted()->with(['items.category', 'officer']);
 
         if (in_array($type, ['deposit', 'withdrawal'])) {
             $txQuery->where('type', $type);
         }
 
-        $transactions = $txQuery->orderByDesc('created_at')->paginate(15);
+        $transactions = $txQuery->orderByPostedAt()->paginate(15);
+        $transactions->getCollection()->makeVisible('receipt_snapshot');
 
         return response()->json([
             'success' => true,

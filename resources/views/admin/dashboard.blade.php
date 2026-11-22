@@ -23,20 +23,7 @@
     },
 
     get waUrl() {
-        if (!this.receiptData) return '#';
-        let phone = (this.receiptData.residentPhone || '').replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '62' + phone.slice(1);
-        if (!phone.startsWith('62')) phone = '62' + phone;
-
-        const isDeposit = (this.receiptData.type || 'deposit') === 'deposit';
-        let msg = '';
-        if (isDeposit) {
-            const lines = (this.receiptData.items || []).map(it => `• ${it.name}: ${it.weight} ${it.unit} × Rp ${Number(it.price).toLocaleString('id-ID')} = *Rp ${Number(it.subtotal).toLocaleString('id-ID')}*`).join('\n');
-            msg = `*STRUK DIGITAL SETORAN BANK SAMPAH*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n\n*Rincian Setoran:*\n${lines}\n------------------------------------\n*Total Setoran Masuk:* *Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n*Saldo Setelah Transaksi:* *Rp ${this.receiptData.newBalance == null ? 'Tidak tersedia' : Number(this.receiptData.newBalance).toLocaleString('id-ID')}*\n\n*Terima kasih atas kontribusi aktif Anda menjaga kebersihan lingkungan!*`;
-        } else {
-            msg = `*BUKTI PENCAIRAN SALDO TUNAI*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n------------------------------------\n*Nominal Dicairkan:* *-Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n*Saldo Setelah Transaksi:* *Rp ${this.receiptData.newBalance == null ? 'Tidak tersedia' : Number(this.receiptData.newBalance).toLocaleString('id-ID')}*\n*Catatan:* ${this.receiptData.notes || 'Pencairan tunai di Pos RT'}\n\n*Pencairan dana tabungan bank sampah telah berhasil diproses.*`;
-        }
-        return `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msg)}`;
+        return this.receiptData?.whatsappUrl || '#';
     }
 }">
 
@@ -71,7 +58,7 @@
     </div>
 
     <!-- Banner Jadwal Operasional Posko Timbang RT -->
-    <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 16px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.02);" x-data="{ showEditSchedule: false }">
+    <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 16px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.02);" x-data="{ showEditSchedule: @js($errors->hasAny(['collection_schedule', 'next_collection_date', 'collection_note'])) }">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 14px;">
                 <span style="width: 42px; height: 42px; border-radius: 12px; background: #ecfdf5; color: #059669; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -113,8 +100,11 @@
                     <input type="date" name="next_collection_date" value="{{ $tenant?->next_collection_date?->format('Y-m-d') }}" class="calc-input" style="height: 40px; font-size: 13px;">
                 </div>
                 <div>
-                    <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Catatan Posko (Jam / Instruksi)</label>
-                    <input type="text" name="collection_note" value="{{ $tenant?->collection_note }}" placeholder="Pukul 08:00 - 11:00 WIB di Balai Warga" class="calc-input" style="height: 40px; font-size: 13px;">
+                    <label for="collection-note" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Catatan Posko (maksimal 255 karakter)</label>
+                    <input type="text" id="collection-note" name="collection_note" maxlength="255" value="{{ old('collection_note', $tenant?->collection_note) }}" placeholder="Pukul 08:00 - 11:00 WIB di Balai Warga" class="calc-input" style="height: 40px; font-size: 13px;" @error('collection_note') aria-invalid="true" aria-describedby="collection-note-error" @enderror>
+                    @error('collection_note')
+                        <p id="collection-note-error" role="alert">{{ $message }}</p>
+                    @enderror
                 </div>
                 <div>
                     <button type="submit" class="primary-button" style="height: 40px; padding: 0 16px; font-size: 13px; font-weight: 700; cursor: pointer;">
@@ -138,7 +128,11 @@
                 <strong>Rp {{ number_format($totalSystemBalance, 0, ',', '.') }}</strong>
             </div>
             <div class="metric-foot">
-                <span>Liabilitas tabungan kas warga</span>
+                @if($pendingWithdrawalAmount > 0)
+                    <span>Termasuk Rp {{ number_format($pendingWithdrawalAmount, 0, ',', '.') }} menunggu penyaluran</span>
+                @else
+                    <span>Liabilitas tabungan kas warga</span>
+                @endif
             </div>
         </article>
 
@@ -167,6 +161,9 @@
                 <strong>{{ number_format($totalWasteKg, 1, ',', '.') }}</strong>
                 <span>kg</span>
             </div>
+            @if($totalWasteLiters > 0 || $totalWasteUnits > 0)
+                <small>{{ number_format($totalWasteLiters, 2, ',', '.') }} liter · {{ number_format($totalWasteUnits, 2, ',', '.') }} unit</small>
+            @endif
             <div class="metric-foot">
                 <span>Berhasil dialihkan dari TPA</span>
             </div>
@@ -409,7 +406,7 @@
                         </span>
                     </div>
 
-                    <!-- Outflow: Pencairan Tunai -->
+                    <!-- Outflow: Pencairan -->
                     <div style="padding: 12px 14px; background: #fff5f5; border: 1px solid #fed7d7; border-radius: 10px; display: flex; align-items: center; justify-content: space-between;">
                         <div>
                             <span style="font-size: 12px; color: #991b1b; font-weight: 600;">Total Pencairan Kas (Outflow)</span>
@@ -448,13 +445,13 @@
                                     <x-icon name="file-text" size="13" class="text-emerald-600" />
                                 </a>
                                 <div style="color: #64748b; font-size: 11.5px; margin-top: 1px;">
-                                    {{ $tx->created_at->diffForHumans() }} · {{ $tx->officer?->full_name ?? 'Petugas RT' }}
+                                    @if($tx->reversal_of_id) Koreksi setoran · @endif {{ $tx->posted_at->diffForHumans() }} · {{ $tx->officer?->full_name ?? 'Petugas RT' }}
                                 </div>
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0; padding-left: 10px;">
                             <span style="font-weight: 800; color: #15803d; font-size: 13px; background: #ecfdf5; border: 1px solid #bbf7d0; padding: 3px 8px; border-radius: 6px; display: inline-block;">
-                                +Rp {{ number_format($tx->total_amount, 0, ',', '.') }}
+                                {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                             </span>
                         </div>
                     </div>
@@ -526,7 +523,7 @@
                     $actionBadge = match($log->action) {
                         'STAFF_LOGIN' => ['bg' => '#e0f2fe', 'color' => '#0369a1', 'text' => 'Login Staf'],
                         'RECORD_DEPOSIT' => ['bg' => '#dcfce7', 'color' => '#15803d', 'text' => 'Setor Sampah'],
-                        'RECORD_WITHDRAWAL' => ['bg' => '#fee2e2', 'color' => '#b91c1c', 'text' => 'Tarik Tunai'],
+                        'RECORD_WITHDRAWAL' => ['bg' => '#fee2e2', 'color' => '#b91c1c', 'text' => 'Pencairan'],
                         'CREATE_RESIDENT', 'CREATE_CATEGORY', 'CREATE_OFFICER' => ['bg' => '#ede9fe', 'color' => '#6d28d9', 'text' => 'Data Baru'],
                         default => ['bg' => '#f1f5f9', 'color' => '#475569', 'text' => $log->action]
                     };
@@ -572,6 +569,10 @@
                         <span style="color: #64748b;">Tanggal:</span>
                         <strong x-text="receiptData?.date" style="color: #1e293b;"></strong>
                     </div>
+                    <div x-show="receiptData?.reversalOfId">
+                        <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
+                        <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
+                    </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Nasabah:</span>
                         <strong x-text="receiptData?.residentName" style="color: #173f35;"></strong>
@@ -595,7 +596,7 @@
                     </div>
 
                     <div style="border-top: 1.5px solid #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 1rem; color: #166534;">
-                        <strong x-text="receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan Tunai:'"></strong>
+                        <strong x-text="receiptData?.reversalOfId ? 'Pengurangan Saldo:' : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan:'"></strong>
                         <strong x-text="'Rp ' + Number(receiptData?.totalAmount).toLocaleString('id-ID')"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.9rem; color: #15803d;">

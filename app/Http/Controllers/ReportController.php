@@ -19,7 +19,7 @@ class ReportController extends Controller
 
         $totalDeposit = (clone $query)->where('type', 'deposit')->sum('total_amount');
         $totalWithdrawal = (clone $query)->where('type', 'withdrawal')->sum('total_amount');
-        $totalDepositCount = (clone $query)->where('type', 'deposit')->count();
+        $totalDepositCount = (clone $query)->where('type', 'deposit')->whereNull('reversal_of_id')->count();
 
         // Rekapitulasi per komoditas (1 kueri terkelompok menggantikan 2N kueri)
         $categories = WasteCategory::forTenant(auth()->user()->tenant_id)->get();
@@ -40,8 +40,8 @@ class ReportController extends Controller
             ];
         });
 
-        $txQuery = (clone $query)->with(['resident', 'officer', 'items.category']);
-        $transactions = $txQuery->orderByDesc('created_at')->paginate(15)->withQueryString();
+        $txQuery = (clone $query)->with(['resident', 'officer', 'items.category'])->withExists('reversal');
+        $transactions = $txQuery->orderByPostedAt()->paginate(15)->withQueryString();
 
         return view('admin.laporan', compact(
             'period',
@@ -65,8 +65,9 @@ class ReportController extends Controller
         if ($request->filled('q')) {
             $q = $request->q;
             $query->where(function ($sub) use ($q) {
-                $sub->where('actor_name', 'ilike', "%{$q}%")
-                    ->orWhere('details', 'ilike', "%{$q}%");
+                $sub->whereLike('actor_name', "%{$q}%")
+                    ->orWhere(fn (Builder $search): Builder => $search->whereNotIn('action', AuditLog::LEGACY_PAYOUT_ACTIONS)
+                        ->whereLike('details', "%{$q}%"));
             });
         }
 
@@ -119,19 +120,24 @@ class ReportController extends Controller
         $callback = function () use ($query) {
             $file = fopen('php://output', 'w');
             fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
-            $this->writeCsvRow($file, ['ID Transaksi', 'Tanggal', 'Jenis', 'Nama Nasabah', 'Alamat/Rumah', 'Nominal (Rp)', 'Petugas', 'Catatan']);
+            $this->writeCsvRow($file, ['ID Transaksi', 'Tanggal', 'Jenis', 'Nama Nasabah', 'Alamat/Rumah', 'Nominal (Rp)', 'Petugas', 'Catatan', 'ID Transaksi Asal']);
 
-            $transactions = $query->with(['resident', 'officer'])->orderBy('created_at')->orderBy('id')->lazy(200);
+            $transactions = $query->with(['resident', 'officer'])->orderByPostedAt('asc')->lazy(200);
             foreach ($transactions as $tx) {
                 $this->writeCsvRow($file, [
                     $tx->id,
-                    $tx->created_at->timezone(config('app.business_timezone'))->format('Y-m-d H:i:s'),
-                    $tx->type === 'deposit' ? 'SETORAN' : 'PENCAIRAN_TUNAI',
+                    $tx->posted_at->timezone(config('app.business_timezone'))->format('Y-m-d H:i:s'),
+                    match (true) {
+                        $tx->reversal_of_id !== null => 'KOREKSI_SETORAN',
+                        $tx->isDepositCredit() => 'SETORAN',
+                        default => 'PENCAIRAN_'.strtoupper($tx->withdrawalChannel()),
+                    },
                     $tx->resident?->full_name ?? '-',
                     $tx->resident?->household_code ?? '-',
                     $tx->total_amount,
                     $tx->officer?->full_name ?? '-',
                     $tx->notes ?? '-',
+                    $tx->reversal_of_id,
                 ]);
             }
             fclose($file);
@@ -147,7 +153,7 @@ class ReportController extends Controller
             'type' => 'nullable|in:deposit,withdrawal',
         ]);
 
-        return Transaction::forTenant($request->user()->tenant_id)
+        return Transaction::forTenant($request->user()->tenant_id)->posted()
             ->inPeriod(($request->input('period') ?: 'month'))
             ->when($request->filled('type'), fn (Builder $query): Builder => $query->where('type', $request->type));
     }

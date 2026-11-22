@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\OfftakerSaleItem;
+use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -82,19 +85,17 @@ class InventoryService
      * @param  list<int>  $weights  Hundredths of the category unit.
      * @return list<array{cost: int, unit_price: int}>
      */
-    public function saleCosts(WasteCategory $category, array $weights): array
+    public function saleCosts(WasteCategory $category, array $weights, CarbonImmutable $saleDate): array
     {
-        $sold = OfftakerSaleItem::forTenant($category->tenant_id)
-            ->where('category_id', $category->id)
-            ->sum('weight');
+        $sales = $this->activeSaleItems($category);
+        if ((clone $sales)->whereHas('sale', fn (Builder $query): Builder => $query->whereDate('sale_date', '>', $saleDate->toDateString()))->exists()) {
+            throw ValidationException::withMessages(['sale_date' => "Tanggal penjualan {$category->name} tidak boleh mendahului penjualan yang sudah dicatat."]);
+        }
+
+        $sold = $sales->sum('weight');
         $skip = (int) round((float) $sold * 100);
-        $deposits = TransactionItem::forTenant($category->tenant_id)
-            ->where('category_id', $category->id)
-            ->whereHas('transaction', fn ($query) => $query->where('type', 'deposit'))
-            ->orderByRaw('inventory_sequence is not null')
-            ->orderBy('inventory_sequence')
-            ->orderBy('created_at')
-            ->orderBy('id')
+        $deposits = $this->depositLots($category)
+            ->whereHas('transaction', fn (Builder $query): Builder => $query->where('created_at', '<', $saleDate->addDay()->startOfDay()->utc()))
             ->lazy();
 
         $allocations = array_fill(0, count($weights), ['cost' => 0, 'unit_price' => 0]);
@@ -126,6 +127,40 @@ class InventoryService
         }
 
         throw ValidationException::withMessages(['items' => "Stok {$category->name} tidak mencukupi."]);
+    }
+
+    public function assertDepositHasNotBeenSold(WasteCategory $category, Transaction $deposit): void
+    {
+        $sold = (int) round((float) $this->activeSaleItems($category)->sum('weight') * 100);
+        if ($sold === 0) {
+            return;
+        }
+
+        foreach ($this->depositLots($category)->lazy() as $lot) {
+            if ($lot->transaction_id === $deposit->id) {
+                break;
+            }
+
+            $sold -= (int) round((float) $lot->weight * 100);
+            if ($sold <= 0) {
+                return;
+            }
+        }
+
+        throw ValidationException::withMessages(['reason' => "Sebagian stok {$category->name} dari setoran ini sudah terjual. Koreksi penjualan terkait terlebih dahulu."]);
+    }
+
+    private function activeSaleItems(WasteCategory $category): Builder
+    {
+        return OfftakerSaleItem::forTenant($category->tenant_id)->where('category_id', $category->id)
+            ->whereHas('sale', fn (Builder $sale): Builder => $sale->activeSale());
+    }
+
+    private function depositLots(WasteCategory $category): Builder
+    {
+        return TransactionItem::forTenant($category->tenant_id)->where('category_id', $category->id)
+            ->whereHas('transaction', fn (Builder $transaction): Builder => $transaction->activeDeposit())
+            ->orderByRaw('inventory_sequence is not null')->orderBy('inventory_sequence')->orderBy('created_at')->orderBy('id');
     }
 
     public static function priceForWeight(int $hundredths, int $price): int

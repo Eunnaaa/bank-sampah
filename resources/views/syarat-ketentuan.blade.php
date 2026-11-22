@@ -6,7 +6,7 @@
         <div class="terms-hero-inner">
             <span class="terms-badge">Dokumen Operasional Resmi</span>
             <h1>Syarat &amp; Ketentuan</h1>
-            <p>Ketentuan operasional, standar penimbangan, hak nasabah, dan transparansi pengelolaan Bank Sampah Warga RT 05 / RW 08.</p>
+            <p>Ketentuan operasional, standar penimbangan, hak nasabah, dan transparansi pengelolaan bank sampah di lingkungan warga.</p>
         </div>
     </section>
 
@@ -17,7 +17,7 @@
                     <span class="terms-num">01</span>
                     <h2>Ketentuan Umum &amp; Keanggotaan</h2>
                 </div>
-                <p>Layanan Bank Sampah terbuka bagi seluruh warga di lingkungan RT 05 / RW 08 serta komunitas binaan yang telah terdaftar dalam basis data resmi.</p>
+                <p>Layanan Bank Sampah terbuka bagi seluruh warga di lingkungan RT/RW yang dilayani serta komunitas binaan yang telah terdaftar dalam basis data resmi.</p>
                 <ul>
                     <li>Setiap kepala keluarga/rumah tangga berhak memiliki 1 nomor rekening nasabah berbasis nomor telepon seluler aktif.</li>
                     <li>Warga wajib menjaga kerahasiaan 4-digit PIN keamanan untuk mengakses portal saldo mandiri.</li>
@@ -64,14 +64,14 @@
             <article class="terms-card">
                 <div class="terms-card-header">
                     <span class="terms-num">05</span>
-                    <h2>Pencairan Dana (Tarik Tunai)</h2>
+                    <h2>Pencairan Saldo Tabungan</h2>
                 </div>
-                <p>Nasabah dapat mengajukan pencairan saldo tabungan menjadi uang tunai kepada bendahara bank sampah.</p>
+                <p>Nasabah dapat mengajukan pencairan melalui tunai, transfer bank, atau dompet digital kepada bendahara bank sampah.</p>
                 <ul>
                     <li>Pencairan dapat dilakukan pada jadwal operasional atau acara pencairan bersama menjelang hari raya / akhir tahun.</li>
                     <li>Nominal penarikan maksimal sama dengan saldo tercatat saat diverifikasi.</li>
-                    <li>Nasabah mengonfirmasi nominal dan PIN melalui menu Profil untuk membuat kode persetujuan sekali pakai yang berlaku 10 menit.</li>
-                    <li>Bendahara memverifikasi identitas penerima dan menyerahkan uang hanya sekali untuk setiap ID transaksi pencairan.</li>
+                    <li>Nasabah memilih nominal dan metode penyaluran, lalu mengonfirmasi PIN melalui menu Profil untuk mendapatkan kode persetujuan sekali pakai yang berlaku 10 menit.</li>
+                    <li>Saldo ditahan selama pengajuan menunggu penyaluran. Bukti diterbitkan setelah pengurus mengonfirmasi dana sudah disalurkan.</li>
                 </ul>
             </article>
 

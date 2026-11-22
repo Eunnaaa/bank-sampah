@@ -110,7 +110,7 @@
                     <div class="calc-result-amount" x-text="formatRupiah(estimatedRupiah)"></div>
                     <div class="calc-eco-pill">
                         <x-icon name="leaf" size="16" />
-                        <span>Mencegah ~<span x-text="estimatedCo2Saved"></span> kg emisi CO2</span>
+                        <span x-show="selectedCategory?.unit === 'kg'">Mencegah ~<span x-text="estimatedCo2Saved"></span> kg emisi CO2</span>
                     </div>
                 </div>
                 <div style="font-size: 12px; color: #d1fae5; line-height: 1.4;">

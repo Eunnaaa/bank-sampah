@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Validation\ValidationException;
 
 class OfftakerSale extends Model
 {
@@ -25,7 +27,13 @@ class OfftakerSale extends Model
         'total_cost',
         'gross_profit',
         'notes',
+        'request_id',
+        'request_hash',
+        'reversal_of_id',
+        'inventory_sequence',
     ];
+
+    protected $hidden = ['request_hash'];
 
     protected $casts = [
         'sale_date' => 'date',
@@ -33,12 +41,34 @@ class OfftakerSale extends Model
         'total_revenue' => 'integer',
         'total_cost' => 'integer',
         'gross_profit' => 'integer',
+        'inventory_sequence' => 'integer',
     ];
 
     #[Scope]
     protected function forTenant(Builder $query, string $tenantId): Builder
     {
         return $query->where('tenant_id', $tenantId);
+    }
+
+    #[Scope]
+    protected function activeSale(Builder $query): Builder
+    {
+        return $query->whereNull('reversal_of_id')->doesntHave('reversal');
+    }
+
+    public function reversal(): HasOne
+    {
+        return $this->hasOne(self::class, 'reversal_of_id');
+    }
+
+    public static function replayRequest(string $tenantId, string $requestId, string $requestHash): ?self
+    {
+        $sale = static::query()->forTenant($tenantId)->where('request_id', $requestId)->first();
+        if ($sale && ! hash_equals($sale->request_hash, $requestHash)) {
+            throw ValidationException::withMessages(['request_id' => 'Identitas penjualan sudah digunakan untuk permintaan berbeda. Buka formulir baru.']);
+        }
+
+        return $sale;
     }
 
     public function tenant(): BelongsTo

@@ -8,9 +8,12 @@ use App\Models\OfftakerSale;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
+use App\Services\InventoryService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class OfftakerSaleTest extends TestCase
@@ -118,6 +121,50 @@ class OfftakerSaleTest extends TestCase
         $this->assertDatabaseCount('offtaker_sale_items', 2);
     }
 
+    public function test_sale_retry_returns_original_receipt_and_keeps_stock_and_revenue_unchanged(): void
+    {
+        $admin = $this->getAdmin();
+        $category = $this->category($admin);
+        $this->deposit($admin, $category, 10);
+        $payload = $this->salePayload($category, 2);
+
+        $this->actingAs($admin)->post(route('admin.sales.store'), $payload)->assertSessionHasNoErrors();
+        $sale = OfftakerSale::sole();
+        $this->post(route('admin.sales.store'), $payload)->assertRedirect(route('admin.sales.show', $sale));
+
+        $payload['items'][0]['weight'] = 3;
+        $this->post(route('admin.sales.store'), $payload)->assertSessionHasErrors('request_id');
+        $this->assertDatabaseCount('offtaker_sales', 1);
+        $this->assertDatabaseCount('offtaker_sale_items', 1);
+        $this->assertSame(1, AuditLog::where('action', 'RECORD_OFFTAKER_SALE')->count());
+        $this->assertSame(2 * $payload['items'][0]['selling_price_per_unit'], $sale->total_revenue);
+        $inventory = app(InventoryService::class)->getInventorySummary($admin->tenant_id);
+        $this->assertSame(8.0, $inventory->firstWhere('category_id', $category->id)['stock_weight']);
+    }
+
+    public function test_sale_date_uses_jakarta_stock_and_preserves_previous_cost_allocations(): void
+    {
+        $admin = $this->getAdmin();
+        $category = $this->category($admin);
+        $this->travelTo(CarbonImmutable::parse('2026-11-16 00:05:00', 'Asia/Jakarta')->utc());
+        $this->deposit($admin, $category, 5);
+        $this->actingAs($admin);
+        $payload = $this->salePayload($category, 2);
+
+        $this->post(route('admin.sales.store'), array_replace($payload, ['sale_date' => '2026-11-15']))
+            ->assertSessionHasErrors('items');
+        $this->post(route('admin.sales.store'), array_replace($payload, ['sale_date' => '2026-11-17']))
+            ->assertSessionHasErrors('sale_date');
+        $this->assertDatabaseCount('offtaker_sales', 0);
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-17 08:00:00', 'Asia/Jakarta')->utc());
+        $this->post(route('admin.sales.store'), $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('offtaker_sales', ['sale_date' => '2026-11-16']);
+        $this->post(route('admin.sales.store'), array_replace($this->salePayload($category, 1), ['sale_date' => '2026-11-15']))
+            ->assertSessionHasErrors('sale_date');
+        $this->assertDatabaseCount('offtaker_sales', 1);
+    }
+
     public function test_sale_rejects_the_entire_request_if_a_category_belongs_to_another_rt(): void
     {
         $admin = $this->getAdmin();
@@ -209,8 +256,9 @@ class OfftakerSaleTest extends TestCase
     private function salePayload(WasteCategory $category, float $weight): array
     {
         return [
+            'request_id' => (string) Str::uuid(),
             'buyer_name' => 'CV Maju Daur Ulang',
-            'sale_date' => now()->toDateString(),
+            'sale_date' => now(config('app.business_timezone'))->toDateString(),
             'items' => [[
                 'category_id' => $category->id,
                 'weight' => $weight,

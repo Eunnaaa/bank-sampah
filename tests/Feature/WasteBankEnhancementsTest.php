@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Actions\RecordDepositAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Tenant;
+use App\Models\WasteCategory;
 use Tests\TestCase;
 
 class WasteBankEnhancementsTest extends TestCase
@@ -114,5 +116,70 @@ class WasteBankEnhancementsTest extends TestCase
             ->assertOk()
             ->assertSee('Jadwal Penimbangan Sampah Berikutnya di Pos RT')
             ->assertSee('Minggu Pertama Setiap Bulan');
+    }
+
+    public function test_public_home_uses_the_configured_rt_for_identity_schedule_catalog_and_totals(): void
+    {
+        $publicTenant = Tenant::create([
+            'code' => 'audit-rt07', 'name' => 'Bank Sampah RT 07', 'rt' => '07', 'rw' => '08',
+            'collection_schedule' => 'Setiap Sabtu RT 07',
+        ]);
+        config(['app.public_tenant_code' => $publicTenant->code]);
+        $category = $publicTenant->wasteCategories()->create(['name' => 'Kardus RT 07', 'unit' => 'kg', 'price_per_unit' => 900]);
+        $resident = $this->getResident()->replicate()->fill(['tenant_id' => $publicTenant->id, 'phone_number' => '081800000070']);
+        $resident->save();
+        $transaction = $resident->transactions()->create(['type' => 'deposit', 'total_amount' => 1800]);
+        $transaction->items()->create([
+            'category_id' => $category->id, 'weight' => 2, 'price_per_unit_at_transaction' => 900, 'subtotal' => 1800,
+        ]);
+        $otherResident = $this->getResident();
+        $otherCategory = WasteCategory::forTenant($otherResident->tenant_id)->where('unit', 'kg')->firstOrFail();
+        app(RecordDepositAction::class)->execute($otherResident->id, $this->getAdmin()->id, [['category_id' => $otherCategory->id, 'weight' => 10]]);
+
+        $this->get('/')->assertOk()
+            ->assertSee('Bank Sampah RT 07')->assertSee('Setiap Sabtu RT 07')->assertSee('Kardus RT 07')
+            ->assertDontSee($otherCategory->name)
+            ->assertViewHas('report', fn (array $report): bool => (int) $report['totalAmount'] === 1800 && $report['totalWeightKg'] === 2.0);
+
+        $publicTenant->update(['status' => 'inactive']);
+        $this->get('/')->assertOk()->assertDontSee('Setiap Sabtu RT 07')->assertDontSee('Kardus RT 07')
+            ->assertViewHas('report', fn (array $report): bool => (int) $report['totalAmount'] === 0 && $report['totalWeightKg'] === 0.0);
+    }
+
+    public function test_mixed_units_do_not_inflate_dashboard_weight_or_co2(): void
+    {
+        $admin = $this->getAdmin();
+        $resident = $this->getResident();
+        $kg = WasteCategory::forTenant($admin->tenant_id)->where('unit', 'kg')->firstOrFail();
+        $liters = WasteCategory::forTenant($admin->tenant_id)->where('unit', 'liter')->firstOrFail();
+        $pieces = WasteCategory::create(['tenant_id' => $admin->tenant_id, 'name' => 'Komoditas hitung', 'unit' => 'unit', 'price_per_unit' => 500]);
+        app(RecordDepositAction::class)->execute($resident->id, $admin->id, [
+            ['category_id' => $kg->id, 'weight' => 10],
+            ['category_id' => $liters->id, 'weight' => 2],
+            ['category_id' => $pieces->id, 'weight' => 3],
+        ]);
+
+        $this->get('/')->assertOk()->assertViewHas('report', fn (array $report): bool => $report['totalWeightKg'] === 10.0
+            && $report['totalLiters'] === 2.0 && $report['totalUnits'] === 3.0);
+        $this->actingAs($admin)->get('/admin')->assertOk()
+            ->assertViewHas('totalWasteKg', 10.0)->assertViewHas('co2ReductionKg', 29.0)
+            ->assertViewHas('chartDays', fn ($days): bool => $days->sum('weight') === 10.0);
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])->get('/warga/dashboard')->assertOk()
+            ->assertViewHas('chartDays', fn ($days): bool => $days->sum('weight') === 10.0);
+        $this->getJson('/api/warga/ringkasan')->assertOk()->assertJsonPath('data.total_weight_kg', 10)
+            ->assertJsonPath('data.total_co2_kg', 29);
+    }
+
+    public function test_schedule_note_limit_matches_the_database_column(): void
+    {
+        $admin = $this->getAdmin();
+        $maxLengthNote = str_repeat('é', 255);
+
+        $this->actingAs($admin)->post('/admin/jadwal-operasional', ['collection_note' => $maxLengthNote])
+            ->assertSessionHas('success');
+        $this->from('/admin')->post('/admin/jadwal-operasional', ['collection_note' => $maxLengthNote.'a'])
+            ->assertRedirect('/admin')->assertSessionHasErrors(['collection_note' => 'Catatan posko maksimal 255 karakter.']);
+        $this->assertSame($maxLengthNote, $admin->tenant()->firstOrFail()->collection_note);
+        $this->assertSame(1, AuditLog::where('action', 'UPDATE_SCHEDULE')->count());
     }
 }

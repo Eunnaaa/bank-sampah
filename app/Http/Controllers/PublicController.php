@@ -6,7 +6,6 @@ use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
-use App\Models\WasteCategory;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -15,23 +14,27 @@ class PublicController extends Controller
 {
     public function home()
     {
-        $categories = WasteCategory::where('is_active', true)->orderBy('name')->get();
+        $tenant = Tenant::where('status', 'active')->where('code', config('app.public_tenant_code'))->first();
+        $categories = $tenant?->wasteCategories()->where('is_active', true)->orderBy('name')->get() ?? collect();
 
-        $totalAmountMonth = Transaction::where('type', 'deposit')
+        $totalAmountMonth = $tenant ? Transaction::forTenant($tenant->id)->activeDeposit()
             ->inPeriod('month')
-            ->sum('total_amount');
+            ->sum('total_amount') : 0;
 
-        $totalWeightMonth = (float) TransactionItem::whereHas('transaction', function ($q) {
-            $q->where('type', 'deposit')->inPeriod('month');
-        })->sum('weight');
+        $quantities = $tenant ? TransactionItem::forTenant($tenant->id)
+            ->whereHas('transaction', fn (Builder $query): Builder => $query->activeDeposit()->inPeriod('month'))
+            ->join('waste_categories', 'waste_categories.id', '=', 'transaction_items.category_id')
+            ->groupBy('waste_categories.unit')
+            ->selectRaw('waste_categories.unit, sum(transaction_items.weight) as quantity')
+            ->pluck('quantity', 'unit') : collect();
 
         $report = [
             'totalAmount' => $totalAmountMonth,
-            'totalWeightKg' => $totalWeightMonth,
+            'totalWeightKg' => (float) $quantities->get('kg', 0),
+            'totalLiters' => (float) $quantities->get('liter', 0),
+            'totalUnits' => (float) $quantities->get('unit', 0),
             'periodLabel' => Carbon::now(config('app.business_timezone'))->translatedFormat('F Y'),
         ];
-
-        $tenant = Tenant::where('status', 'active')->first();
 
         return view('home', compact('categories', 'report', 'tenant'));
     }
@@ -46,8 +49,8 @@ class PublicController extends Controller
 
         if ($search) {
             $query->where(function ($q) use ($search) {
-                $q->where('full_name', 'ilike', "%{$search}%")
-                    ->orWhere('house_number', 'ilike', "%{$search}%");
+                $q->whereLike('full_name', "%{$search}%")
+                    ->orWhereLike('house_number', "%{$search}%");
             });
         }
 

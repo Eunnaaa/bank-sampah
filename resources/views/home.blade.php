@@ -26,7 +26,7 @@
         <div class="public-hero-inner">
             <div class="hero-copy">
                 <div class="public-eyebrow">
-                    <span><x-icon name="recycle" size="16" /></span> Bank Sampah Warga RT 05 / RW 08
+                    <span><x-icon name="recycle" size="16" /></span> {{ $tenant?->name ?? 'Bank Sampah Warga' }}
                 </div>
                 <h1>Sampah bernilai,<br><em>lingkungan pulih.</em></h1>
                 <p>Setorkan sampah terpilah, pantau harga terkini, dan lihat pertumbuhan tabunganmu dari rumah.</p>
@@ -59,6 +59,12 @@
                     <div>
                         <strong>{{ number_format($report['totalWeightKg'], 1, ',', '.') }} kg</strong>
                         <small>Terkumpul {{ $report['periodLabel'] }}</small>
+                        @if($report['totalLiters'] > 0)
+                            <small>{{ number_format($report['totalLiters'], 2, ',', '.') }} liter</small>
+                        @endif
+                        @if($report['totalUnits'] > 0)
+                            <small>{{ number_format($report['totalUnits'], 2, ',', '.') }} unit</small>
+                        @endif
                     </div>
                 </div>
                 <div class="hero-stamp" aria-label="Status harga aktif terkini">
@@ -180,7 +186,7 @@
                     <div class="calc-result-amount" x-text="formatRupiah(estimatedRupiah)"></div>
                     <div class="calc-eco-pill">
                         <span><x-icon name="leaf" size="16" /></span>
-                        <span>Mencegah ~<span x-text="estimatedCo2Saved"></span> kg emisi CO2</span>
+                        <span x-show="selectedCategory?.unit === 'kg'">Mencegah ~<span x-text="estimatedCo2Saved"></span> kg emisi CO2</span>
                     </div>
                 </div>
                 <a href="{{ route('warga.dashboard') }}" class="calc-action-link">

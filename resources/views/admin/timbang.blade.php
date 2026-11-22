@@ -15,13 +15,8 @@
     showQuickAddResident: false,
     showScanQrModal: false,
     qrScanInput: '',
-    newResident: {
-        full_name: '',
-        phone_number: '',
-        rt: '05',
-        rw: '08',
-        house_number: ''
-    },
+    residentDefaults: {{ Js::from($residentDefaults) }},
+    newResident: {{ Js::from($residentDefaults) }},
     receiptData: null,
     isSubmitting: false,
     errorMessage: '',
@@ -68,7 +63,7 @@
                 this.activationUrl = json.activation_url || '';
                 this.selectedResidentId = json.data.id;
                 this.showQuickAddResident = false;
-                this.newResident = { full_name: '', phone_number: '', rt: '05', rw: '08', house_number: '' };
+                this.newResident = { ...this.residentDefaults };
             } else {
                 alert(json.message || 'Gagal mendaftarkan warga.');
             }
@@ -108,8 +103,13 @@
         }, 0);
     },
 
-    get totalWeight() {
-        return this.items.reduce((acc, it) => acc + (parseFloat(it.weight) || 0), 0).toFixed(2);
+    get quantitySummary() {
+        const totals = {};
+        for (const item of this.items) {
+            const unit = this.categories.find(category => category.id === item.category_id)?.unit;
+            if (unit) totals[unit] = (totals[unit] || 0) + (Number(item.weight) || 0);
+        }
+        return Object.entries(totals).map(([unit, quantity]) => `${quantity.toFixed(2)} ${unit}`).join(' · ') || '-';
     },
 
     async submitWeighing() {
@@ -134,6 +134,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'Accept': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
                 body: JSON.stringify({
@@ -146,12 +147,12 @@
 
             const data = await response.json();
             if (!response.ok || !data.success) {
-                this.errorMessage = data.message || 'Terjadi kesalahan saat menyimpan transaksi.';
+                this.errorMessage = Object.values(data.errors || {}).flat()[0] || data.message || 'Terjadi kesalahan saat menyimpan transaksi.';
                 return;
             }
 
             this.receiptData = data.data.receipt;
-            this.requestId = crypto.randomUUID();
+            this.requestId = response.headers.get('X-Next-Request-ID');
 
             this.showReceiptModal = true;
             // Reset form
@@ -165,16 +166,7 @@
     },
 
     get waUrl() {
-        if (!this.receiptData) return '#';
-        let phone = this.receiptData.residentPhone.replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '62' + phone.slice(1);
-        if (!phone.startsWith('62')) phone = '62' + phone;
-
-        const lines = this.receiptData.items.map(it => `• ${it.name}: ${it.weight} ${it.unit} × Rp ${Number(it.price).toLocaleString('id-ID')} = *Rp ${Number(it.subtotal).toLocaleString('id-ID')}*`).join('\n');
-        const text = encodeURIComponent(
-            `*STRUK SETORAN BANK SAMPAH*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n\n*Rincian Setoran:*\n${lines}\n------------------------------------\n*Total Setoran Ini:* *Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n*Saldo Setelah Transaksi:* *Rp ${this.receiptData.newBalance == null ? 'Tidak tersedia' : Number(this.receiptData.newBalance).toLocaleString('id-ID')}*\n\n*Terima kasih telah memilah sampah dan menjaga lingkungan kita!*`
-        );
-        return `https://api.whatsapp.com/send?phone=${phone}&text=${text}`;
+        return this.receiptData?.whatsappUrl || '#';
     }
 }">
     <div class="alert alert-success" x-show="activationUrl" x-cloak>
@@ -203,7 +195,7 @@
 
     <!-- Alert Error JS -->
     <template x-if="errorMessage">
-        <div class="alert alert-danger" style="margin-bottom: 20px;">
+        <div class="alert alert-danger" role="alert" style="margin-bottom: 20px;">
             <span><x-icon name="alert-triangle" size="16" /></span> <span x-text="errorMessage"></span>
         </div>
     </template>
@@ -285,8 +277,8 @@
                         <span x-text="selectedResident ? `RT ${selectedResident.rt}/RW ${selectedResident.rw} (${selectedResident.house_number})` : '-'"></span>
                     </div>
                     <div style="display: flex; justify-content: space-between;">
-                        <span>Total Berat:</span>
-                        <strong x-text="totalWeight + ' kg'"></strong>
+                        <span>Jumlah per satuan:</span>
+                        <strong x-text="quantitySummary"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; border-top: 1px dashed #ccc; padding-top: 12px; font-size: 1.15rem; color: #1b5e20;">
                         <strong>Total Rupiah:</strong>

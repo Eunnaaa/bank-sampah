@@ -60,9 +60,9 @@ class BalanceController extends Controller
         }
 
         // Ambil riwayat mutasi transaksi
-        $transactions = $resident->transactions()
+        $transactions = $resident->transactions()->posted()
             ->with(['items.category', 'officer'])
-            ->orderByDesc('created_at')
+            ->orderByPostedAt()
             ->take(15)
             ->get();
 

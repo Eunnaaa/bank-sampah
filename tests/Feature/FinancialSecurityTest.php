@@ -152,18 +152,24 @@ class FinancialSecurityTest extends TestCase
         $request = ['request_id' => (string) Str::uuid(), 'resident_id' => $resident->id, 'amount' => 1000,
             'authorization_code' => $code, 'admin_password' => 'admin123456'];
 
-        $this->post('/admin/warga/tarik', $request)->assertSessionHas('success')->assertSessionHas('withdrawal_receipt');
+        $this->post('/admin/warga/tarik', $request)->assertSessionHas('success')->assertSessionMissing('withdrawal_receipt');
 
         $transaction = Transaction::sole();
         $this->assertSame(now()->toIso8601String(), $transaction->resident_approved_at->toIso8601String());
-        $this->assertSame($transaction->id, session('withdrawal_receipt.id'));
+        $this->assertSame(Transaction::PAYOUT_PENDING, $transaction->payout_status);
+        $this->assertNull($transaction->receipt_snapshot);
         $this->assertNull($resident->fresh()->withdrawal_approval);
-        $this->get('/admin/warga')->assertOk()->assertSee($transaction->id)->assertSee('Bukti Pencairan Tunai');
+        $this->get('/admin/warga')->assertOk()->assertSee($transaction->id)->assertSee('Konfirmasi Dana Disalurkan');
         $request['request_id'] = (string) Str::uuid();
         $this->post('/admin/warga/tarik', $request)->assertSessionHas('error');
         $this->assertSame(9000, (int) $resident->fresh()->balance);
         $this->assertDatabaseCount('transactions', 1);
         $this->assertSame(1, AuditLog::where('action', 'RECORD_WITHDRAWAL')->count());
+
+        $this->from(route('admin.residents.index'))->post(route('admin.withdrawals.resolve', $transaction->id), ['status' => 'paid'])
+            ->assertSessionHas('withdrawal_receipt.id', $transaction->id);
+        $this->assertSame(Transaction::PAYOUT_PAID, $transaction->fresh()->payout_status);
+        $this->assertSame(9000, (int) $resident->fresh()->balance);
     }
 
     public function test_withdrawal_requires_both_resident_code_and_admin_password(): void

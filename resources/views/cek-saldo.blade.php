@@ -142,8 +142,8 @@
                             @endif
                         </div>
                         <div class="history-description">
-                            <strong>{{ $tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : 'Pencairan Tabungan Tunai' }}</strong>
-                            <span>{{ $tx->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }} · Petugas: {{ $tx->officer?->full_name ?? 'Petugas RT' }}</span>
+                            <strong>{{ $tx->reversal_of_id ? 'Koreksi Setoran' : ($tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : $tx->withdrawalChannelLabel()) }}</strong>
+                            <span>{{ $tx->posted_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }} · Petugas: {{ $tx->officer?->full_name ?? 'Petugas RT' }}</span>
                             @if($tx->items->count() > 0)
                             <span style="font-size: 11.5px; color: #2e7d32;">
                                 @foreach($tx->items as $it)
@@ -153,10 +153,10 @@
                             @endif
                         </div>
                         <div class="history-value">
-                            <strong style="color: {{ $tx->type === 'deposit' ? '#1b5e20' : '#c62828' }};">
-                                {{ $tx->type === 'deposit' ? '+' : '-' }}Rp {{ number_format($tx->total_amount, 0, ',', '.') }}
+                            <strong style="color: {{ $tx->isDepositCredit() ? '#1b5e20' : '#c62828' }};">
+                                {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                             </strong>
-                            <span>{{ $tx->type === 'deposit' ? 'Kredit Masuk' : 'Debit Keluar' }}</span>
+                            <span>{{ $tx->isDepositCredit() ? 'Kredit Masuk' : 'Debit Keluar' }}</span>
                         </div>
                     </div>
                     @empty
@@ -251,10 +251,10 @@
         <div class="guide-contact-banner">
             <div class="guide-contact-copy">
                 <h3><x-icon name="home" size="20" /> Butuh Bantuan Rekening atau Pendaftaran Baru?</h3>
-                <p>Kunjungi pos bank sampah balai warga RT 05 / RW 08 pada jadwal penimbangan akhir pekan atau hubungi petugas lapangan kami.</p>
+                <p>Kunjungi pos bank sampah sesuai jadwal RT Anda atau hubungi pengurus setempat.</p>
             </div>
             <div class="guide-contact-badge">
-                <span><x-icon name="map-pin" size="14" /> RT 05 / RW 08</span>
+                <span><x-icon name="map-pin" size="14" /> Pos Bank Sampah RT</span>
             </div>
         </div>
     </section>

@@ -12,7 +12,7 @@
         <div class="auth-split-info-content">
             <div class="auth-graphic-badge">
                 <x-icon name="recycle" size="15" />
-                <span>Bank Sampah RT 05 / RW 08</span>
+                <span>Si-BankSampah</span>
             </div>
 
             <div>
@@ -30,7 +30,7 @@
                         <span>Kartu Anggota Digital</span>
                     </span>
                     <span style="font-size: 11.5px; color: #bad7c3;">
-                        RT 05 / RW 08
+                        Nasabah Warga
                     </span>
                 </div>
 
@@ -97,7 +97,7 @@
                         <span>Khusus Nasabah Warga</span>
                     </span>
                     <h1 class="auth-clean-title">Buka Tabungan Sampah</h1>
-                    <p class="auth-clean-desc">Pendaftaran nasabah baru Bank Sampah RT 05 / RW 08.</p>
+                    <p class="auth-clean-desc">Aktifkan rekening dengan kode undangan dari pengurus RT.</p>
                 </div>
 
                 @if(session('error'))

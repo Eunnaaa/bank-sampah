@@ -33,9 +33,9 @@ class ResidentDashboardController extends Controller
     {
         $resident = $this->getResident($request);
 
-        $recentTransactions = $resident->transactions()
+        $recentTransactions = $resident->transactions()->posted()
             ->with(['items.category', 'officer'])
-            ->orderByDesc('created_at')
+            ->orderByPostedAt()
             ->take(5)
             ->get();
 
@@ -64,10 +64,9 @@ class ResidentDashboardController extends Controller
         $now = Carbon::now($timezone);
         $start7Days = $now->copy()->subDays(6)->startOfDay();
 
-        $weekDeposits = $resident->transactions()
-            ->where('type', 'deposit')
+        $weekDeposits = $resident->transactions()->activeDeposit()
             ->where('created_at', '>=', $start7Days->utc())
-            ->with(['items' => fn ($q) => $q->select('transaction_id', 'weight')])
+            ->with(['items' => fn ($q) => $q->inKilograms()->select('transaction_id', 'weight')])
             ->get(['id', 'total_amount', 'created_at']);
 
         $dailyWeights = [];
@@ -89,11 +88,11 @@ class ResidentDashboardController extends Controller
         });
 
         // Arus Kas Tabungan Keluarga (1 kueri agregasi)
-        $cashflow = $resident->transactions()
+        $cashflow = $resident->transactions()->posted()
             ->selectRaw("
                 coalesce(sum(case when type = 'deposit' then total_amount else 0 end), 0) as deposit_amount,
                 coalesce(sum(case when type = 'withdrawal' then total_amount else 0 end), 0) as withdrawal_amount,
-                count(case when type = 'deposit' then 1 end) as deposit_count,
+                count(case when type = 'deposit' and reversal_of_id is null then 1 end) as deposit_count,
                 count(case when type = 'withdrawal' then 1 end) as withdrawal_count
             ")
             ->first();
@@ -122,6 +121,7 @@ class ResidentDashboardController extends Controller
             'totalWithdrawalAmount' => $totalWithdrawalAmount,
             'totalDepositCount' => $totalDepositCount,
             'totalWithdrawalCount' => $totalWithdrawalCount,
+            'pendingWithdrawalAmount' => (int) $resident->transactions()->pendingPayout()->sum('total_amount'),
             'activeCategories' => $activeCategories,
         ]);
     }
@@ -130,7 +130,7 @@ class ResidentDashboardController extends Controller
     {
         $resident = $this->getResident($request);
 
-        $tx = $resident->transactions()
+        $tx = $resident->transactions()->posted()
             ->with(['resident', 'officer', 'items.category'])
             ->findOrFail($id);
 
@@ -156,7 +156,7 @@ class ResidentDashboardController extends Controller
         $period = (string) $request->input('period', 'all');
         $query = trim((string) $request->input('q', ''));
 
-        $txQuery = $resident->transactions()->with(['items.category', 'officer']);
+        $txQuery = $resident->transactions()->posted()->with(['items.category', 'officer']);
 
         if (in_array($type, ['deposit', 'withdrawal'])) {
             $txQuery->where('type', $type);
@@ -166,15 +166,15 @@ class ResidentDashboardController extends Controller
 
         if (! empty($query)) {
             $txQuery->where(function ($q) use ($query) {
-                $q->where('notes', 'ilike', "%{$query}%")
+                $q->whereLike('notes', "%{$query}%")
                     ->orWhereHas('items.category', function ($cq) use ($query) {
-                        $cq->where('name', 'ilike', "%{$query}%");
+                        $cq->whereLike('name', "%{$query}%");
                     });
             });
         }
 
         $summaryQuery = clone $txQuery;
-        $transactions = $txQuery->orderByDesc('created_at')->paginate(10)->withQueryString();
+        $transactions = $txQuery->orderByPostedAt()->paginate(10)->withQueryString();
         $totalDeposited = (int) (clone $summaryQuery)->where('type', 'deposit')->sum('total_amount');
         $totalWithdrawn = (int) (clone $summaryQuery)->where('type', 'withdrawal')->sum('total_amount');
 
@@ -271,7 +271,7 @@ class ResidentDashboardController extends Controller
                 'action' => 'AUTHORIZE_WITHDRAWAL',
                 'target_type' => 'profile',
                 'target_id' => $resident->id,
-                'details' => 'Warga menyetujui pencairan Rp '.number_format((int) $validated['amount'], 0, ',', '.')." via {$channelLabel} dengan kode sekali pakai berlaku 10 menit.",
+                'details' => 'Persetujuan warga untuk pencairan Rp '.number_format((int) $validated['amount'], 0, ',', '.').' · '.DisbursementService::CHANNELS[$channel],
                 'ip_address' => $request->ip(),
             ]);
 

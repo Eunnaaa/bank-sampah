@@ -12,7 +12,7 @@
                     <span><x-icon name="recycle" size="16" /></span> Portal Lingkungan RT
                 </div>
                 <h1>Direktori Warga &amp;<br><em>Edukasi Pemilahan.</em></h1>
-                <p>Panduan praktis pemilahan sampah dari rumah dan daftar warga yang telah terdaftar sebagai nasabah aktif bank sampah RT 05 / RW 08.</p>
+                <p>Panduan praktis pemilahan sampah dari rumah dan daftar warga yang telah terdaftar sebagai nasabah aktif bank sampah di lingkungan Anda.</p>
                 <div class="hero-cta-row">
                     @if(session('resident_id') || (auth()->check() && auth()->user()->role === 'resident'))
                         <a class="public-primary-cta" href="{{ route('warga.dashboard') }}">
@@ -44,7 +44,7 @@
                         <span>Komunitas Warga</span>
                         <i></i>
                     </div>
-                    <strong>RT 05 / RW 08</strong>
+                    <strong>{{ auth()->user() ? "RT ".auth()->user()->rt." / RW ".auth()->user()->rw : "Warga RT/RW" }}</strong>
                     <small>Gerakan Pemilahan Sampah Mandiri</small>
                     <div class="card-spark"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
                 </div>
@@ -52,7 +52,7 @@
                     <span><x-icon name="scale" size="20" /></span>
                     <div>
                         <strong>Pos Penimbangan</strong>
-                        <small>Rutin Setiap Akhir Pekan</small>
+                        <small>Ikuti jadwal posko RT</small>
                     </div>
                 </div>
                 <div class="hero-stamp" aria-label="Status warga aktif pilah">

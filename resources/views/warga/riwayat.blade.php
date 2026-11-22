@@ -15,20 +15,7 @@
         }
     },
     get waUrl() {
-        if (!this.receiptData) return '#';
-        let phone = (this.receiptData.residentPhone || '').replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '62' + phone.slice(1);
-        if (!phone.startsWith('62')) phone = '62' + phone;
-
-        const isDeposit = (this.receiptData.type || 'deposit') === 'deposit';
-        let msg = '';
-        if (isDeposit) {
-            const lines = (this.receiptData.items || []).map(it => `• ${it.name || 'Komoditas'}: ${it.weight} ${it.unit || 'kg'} × Rp ${Number(it.price).toLocaleString('id-ID')} = *Rp ${Number(it.subtotal).toLocaleString('id-ID')}*`).join('\n');
-            msg = `*STRUK DIGITAL SETORAN BANK SAMPAH*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n\n*Rincian Setoran:*\n${lines}\n------------------------------------\n*Total Setoran Masuk:* *Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n\n*Terima kasih atas kontribusi aktif Anda menjaga kebersihan lingkungan!*`;
-        } else {
-            msg = `*BUKTI PENCAIRAN SALDO TUNAI*\n------------------------------------\n*Nasabah:* ${this.receiptData.residentName}\n*Alamat:* ${this.receiptData.householdCode}\n*Tanggal:* ${this.receiptData.date}\n*Petugas:* ${this.receiptData.officerName}\n------------------------------------\n*Nominal Dicairkan:* *-Rp ${Number(this.receiptData.totalAmount).toLocaleString('id-ID')}*\n*Catatan:* ${this.receiptData.notes || 'Pencairan tunai di Pos RT'}\n\n*Pencairan dana tabungan bank sampah telah berhasil diproses.*`;
-        }
-        return `https://api.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msg)}`;
+        return this.receiptData?.whatsappUrl || '#';
     }
 }">
     <!-- Header Halaman -->
@@ -46,7 +33,7 @@
             <span class="stat-badge-icon emerald"><x-icon name="coins" size="18" /></span>
             <div>
                 <small>Akumulasi Setoran Periode Ini</small>
-                <strong>+Rp {{ number_format($totalDeposited, 0, ',', '.') }}</strong>
+                <strong>Rp {{ number_format($totalDeposited, 0, ',', '.') }}</strong>
             </div>
         </div>
         <div class="riwayat-stat-box">
@@ -118,16 +105,16 @@
                 @forelse($transactions as $tx)
                 <tr>
                     <td style="color: #475569; font-size: 13px; white-space: nowrap;">
-                        {{ $tx->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}
+                        {{ $tx->posted_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}
                     </td>
                     <td>
                         @if($tx->type === 'deposit')
                             <span class="badge-tx deposit">
-                                <x-icon name="deposit" size="12" /> Setoran Masuk
+                                <x-icon name="deposit" size="12" /> {{ $tx->reversal_of_id ? 'Koreksi Setoran' : 'Setoran Masuk' }}
                             </span>
                         @else
                             <span class="badge-tx withdrawal">
-                                <x-icon name="withdrawal" size="12" /> Tarik Tunai
+                                <x-icon name="withdrawal" size="12" /> {{ $tx->withdrawalChannelLabel() }}
                             </span>
                         @endif
                     </td>
@@ -137,11 +124,11 @@
                                 <span>{{ $it->category?->name }}: <b>{{ $it->weight }} {{ $it->category?->unit }}</b></span>{{ !$loop->last ? ' · ' : '' }}
                             @endforeach
                         @else
-                            <span style="color: #64748b;">{{ $tx->notes ?? 'Pencairan tabungan tunai' }}</span>
+                            <span style="color: #64748b;">{{ $tx->notes ?? $tx->withdrawalChannelLabel() }}</span>
                         @endif
                     </td>
-                    <td style="text-align: right; font-weight: 700; font-size: 14px; color: {{ $tx->type === 'deposit' ? '#166534' : '#991b1b' }};">
-                        {{ $tx->type === 'deposit' ? '+' : '-' }}Rp {{ number_format($tx->total_amount, 0, ',', '.') }}
+                    <td style="text-align: right; font-weight: 700; font-size: 14px; color: {{ $tx->isDepositCredit() ? '#166534' : '#991b1b' }};">
+                        {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                     </td>
                     <td style="color: #64748b; font-size: 13px;">
                         {{ $tx->officer?->full_name ?? 'Petugas RT' }}
@@ -181,13 +168,17 @@
             <div style="padding: 16px 0;" x-show="receiptData">
                 <div style="background: #f8faf8; border: 1px solid #e2e8f0; padding: 16px; border-radius: 10px; font-size: 13.5px; line-height: 1.6;">
                     <div style="text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 12px;">
-                        <strong style="font-size: 15px; color: #173f35;">SI-BANK SAMPAH RT 05 / RW 08</strong><br>
-                        <small style="color: #64748b;" x-text="receiptData?.type === 'deposit' ? 'BUKTI PENIMBANGAN & SETORAN' : 'BUKTI PENCAIRAN SALDO TUNAI'"></small>
+                        <strong style="font-size: 15px; color: #173f35;">SI-BANK SAMPAH RT {{ $resident->rt }} / RW {{ $resident->rw }}</strong><br>
+                        <small style="color: #64748b;" x-text="receiptData?.reversalOfId ? 'BUKTI KOREKSI SETORAN' : receiptData?.type === 'deposit' ? 'BUKTI PENIMBANGAN & SETORAN' : receiptData?.channelLabel"></small>
                     </div>
 
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
                         <span>Waktu Transaksi:</span>
                         <strong x-text="receiptData?.date"></strong>
+                    </div>
+                    <div x-show="receiptData?.reversalOfId">
+                        <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
+                        <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
                         <span>Nasabah:</span>
@@ -216,7 +207,7 @@
                         <strong x-text="receiptData?.newBalance == null ? 'Tidak tersedia untuk transaksi lama' : 'Rp ' + Number(receiptData.newBalance).toLocaleString('id-ID')"></strong>
                     </div>
                     <div style="border-top: 1px solid #173f35; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 15px; color: #173f35;">
-                        <strong x-text="receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Penarikan:'"></strong>
+                        <strong x-text="receiptData?.reversalOfId ? 'Pengurangan Saldo:' : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Penarikan:'"></strong>
                         <strong x-text="'Rp ' + Number(receiptData?.totalAmount || 0).toLocaleString('id-ID')"></strong>
                     </div>
                 </div>
