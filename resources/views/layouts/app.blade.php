@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     
     <!-- Alpine.js untuk Modal, Kalkulator & Baris Timbang -->
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <x-alpine />
 </head>
 <body>
     @if(!request()->is('admin*'))

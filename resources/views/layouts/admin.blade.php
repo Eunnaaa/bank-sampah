@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <x-alpine />
 </head>
 <body>
     <div class="app-shell">
@@ -90,6 +90,11 @@
                     <span><x-icon name="book-open" size="18" /></span>
                     <span>Pusat bantuan</span>
                     @if(request()->routeIs('admin.help.*'))<i></i>@endif
+                </a>
+                <a href="{{ route('admin.password.edit') }}" class="{{ request()->routeIs('admin.password.*') ? 'active' : '' }}">
+                    <span><x-icon name="lock" size="18" /></span>
+                    <span>Kata sandi</span>
+                    @if(request()->routeIs('admin.password.*'))<i></i>@endif
                 </a>
                 <a href="{{ route('home') }}" target="_blank">
                     <span><x-icon name="globe" size="18" /></span>

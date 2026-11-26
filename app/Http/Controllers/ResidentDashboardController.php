@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\WasteCategory;
 use App\Services\DisbursementService;
+use App\Services\PinLockout;
 use App\Services\QrCodeService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -230,7 +231,7 @@ class ResidentDashboardController extends Controller
         ]);
     }
 
-    public function authorizeWithdrawal(AuthorizeWithdrawalRequest $request): RedirectResponse
+    public function authorizeWithdrawal(AuthorizeWithdrawalRequest $request, PinLockout $pinLockout): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -241,10 +242,13 @@ class ResidentDashboardController extends Controller
 
         $channelLabel = DisbursementService::formatChannelLabel($channel, $provider, $accountNumber, $accountHolder);
 
-        $code = DB::transaction(function () use ($request, $validated, $channel, $provider, $accountNumber, $accountHolder, $channelLabel): string {
+        $pinError = null;
+        $code = DB::transaction(function () use ($request, $validated, $channel, $provider, $accountNumber, $accountHolder, $channelLabel, $pinLockout, &$pinError): ?string {
             $resident = Profile::where('role', 'resident')->lockForUpdate()->findOrFail($this->getResident($request)->id);
-            if (! $resident->pin_hash || ! Hash::check($validated['current_pin'], $resident->pin_hash)) {
-                throw ValidationException::withMessages(['current_pin' => 'PIN saat ini tidak sesuai.']);
+            if (! $pinLockout->verify($resident, $validated['current_pin'])) {
+                $pinError = $pinLockout->lockMessage($resident) ?? 'PIN saat ini tidak sesuai.';
+
+                return null;
             }
             if ($validated['amount'] > $resident->balance) {
                 throw ValidationException::withMessages(['amount' => 'Saldo tidak mencukupi.']);
@@ -278,6 +282,10 @@ class ResidentDashboardController extends Controller
             return $code;
         });
 
+        if ($code === null) {
+            throw ValidationException::withMessages(['current_pin' => $pinError]);
+        }
+
         return back()
             ->with('withdrawal_code', $code)
             ->with('withdrawal_amount', (int) $validated['amount'])
@@ -285,9 +293,9 @@ class ResidentDashboardController extends Controller
             ->with('withdrawal_channel', $channel);
     }
 
-    public function changePin(Request $request): RedirectResponse
+    public function changePin(Request $request, PinLockout $pinLockout): RedirectResponse
     {
-        return DB::transaction(function () use ($request): RedirectResponse {
+        return DB::transaction(function () use ($request, $pinLockout): RedirectResponse {
             $resident = Profile::where('role', 'resident')->lockForUpdate()->findOrFail($this->getResident($request)->id);
 
             $request->validate([
@@ -299,8 +307,8 @@ class ResidentDashboardController extends Controller
                 'new_pin.confirmed' => 'Konfirmasi PIN baru tidak cocok.',
             ]);
 
-            if (! Hash::check((string) $request->input('current_pin'), (string) $resident->pin_hash)) {
-                return back()->with('error', 'PIN saat ini yang Anda masukkan salah.');
+            if (! $pinLockout->verify($resident, (string) $request->input('current_pin'))) {
+                return back()->with('error', $pinLockout->lockMessage($resident) ?? 'PIN saat ini yang Anda masukkan salah.');
             }
 
             $resident->update([
@@ -318,6 +326,8 @@ class ResidentDashboardController extends Controller
                 'details' => 'Nasabah mengganti PIN keamanan akun secara mandiri.',
                 'ip_address' => $request->ip(),
             ]);
+
+            $request->session()->put('session_version', $resident->session_version);
 
             return back()->with('success', 'PIN keamanan Anda berhasil diperbarui!');
         });

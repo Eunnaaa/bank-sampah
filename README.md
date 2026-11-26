@@ -15,4 +15,4 @@ Gunakan PHP 8.5 dengan ekstensi PDO PostgreSQL, Composer, PostgreSQL, serta Node
 
 Siapkan basis data PostgreSQL terpisah bernama `bank_sampah_testing` dengan akun yang memiliki izin migrasi. Jalankan `composer test` dan `npm run build`.
 
-Untuk instalasi produksi, gunakan basis data operasional tersendiri, `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_URL` yang memakai HTTPS. Pertahankan `APP_KEY` saat memperbarui aplikasi agar data pencairan yang terenkripsi tetap terbaca.
+Untuk instalasi produksi, gunakan basis data operasional tersendiri, `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_URL` yang memakai HTTPS. Cookie sesi otomatis hanya dikirim lewat HTTPS di produksi. Jika aplikasi berada di belakang proxy atau load balancer, isi `TRUSTED_PROXIES` dengan alamat proxy tersebut agar pembatasan percobaan login dan log audit memakai IP pengguna yang sebenarnya. Pertahankan `APP_KEY` saat memperbarui aplikasi agar data pencairan yang terenkripsi tetap terbaca.

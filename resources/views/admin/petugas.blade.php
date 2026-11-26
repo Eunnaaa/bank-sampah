@@ -101,7 +101,7 @@
                     <td style="padding: 14px 20px; text-align: right;">
                         <div style="display: inline-flex; align-items: center; gap: 8px;">
                             <button
-                                @click="selectedOfficer = { id: '{{ $officer->id }}', name: '{{ $officer->full_name }}' }; showResetModal = true"
+                                @click="selectedOfficer = {{ Js::from(['id' => $officer->id, 'name' => $officer->full_name]) }}; showResetModal = true"
                                 class="secondary-button"
                                 style="padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;"
                                 title="Reset Kata Sandi"
@@ -111,7 +111,7 @@
                             </button>
 
                             @if(!$officer->officerTransactions()->exists())
-                            <form action="{{ route('admin.officers.destroy', $officer->id) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus akun petugas {{ $officer->full_name }}?');" style="display: inline;">
+                            <form action="{{ route('admin.officers.destroy', $officer->id) }}" method="POST" onsubmit="return confirm({{ Js::from('Apakah Anda yakin ingin menghapus akun petugas '.$officer->full_name.'?') }});" style="display: inline;">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" style="background: none; border: 1px solid #fecaca; color: #dc2626; padding: 6px 8px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center;" title="Hapus Akun">
@@ -134,16 +134,16 @@
     </div>
 
     <!-- Modal Tambah Petugas Baru -->
-    <div x-show="showAddModal" style="position: fixed; inset: 0; z-index: 100; background: rgba(16, 51, 42, 0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showAddModal" aria-labelledby="add-modal-title">
         <div @click.away="showAddModal = false" style="background: white; border-radius: 20px; width: 100%; max-width: 480px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span style="display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #eaf5eb; color: #173f35;">
                         <x-icon name="user" size="18" />
                     </span>
-                    <h3 style="margin: 0; font: 800 18px 'Manrope', sans-serif; color: #173f35;">Tambah Petugas Lapangan</h3>
+                    <h3 id="add-modal-title" style="margin: 0; font: 800 18px 'Manrope', sans-serif; color: #173f35;">Tambah Petugas Lapangan</h3>
                 </div>
-                <button @click="showAddModal = false" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">
+                <button type="button" aria-label="Tutup" @click="showAddModal = false" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">
                     <x-icon name="close" size="18" />
                 </button>
             </div>
@@ -155,23 +155,23 @@
             <form action="{{ route('admin.officers.store') }}" method="POST" style="display: grid; gap: 14px;">
                 @csrf
                 <div>
-                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Nama Lengkap Petugas</label>
-                    <input type="text" name="full_name" placeholder="Contoh: Bpk. Joko Susilo" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
+                    <label for="add-modal-full-name" style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Nama Lengkap Petugas</label>
+                    <input autofocus id="add-modal-full-name" type="text" name="full_name" placeholder="Contoh: Bpk. Joko Susilo" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
                 </div>
 
                 <div>
-                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Nomor WhatsApp / HP</label>
-                    <input type="tel" name="phone_number" placeholder="Contoh: 081298765432" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
+                    <label for="add-modal-phone-number" style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Nomor WhatsApp / HP</label>
+                    <input id="add-modal-phone-number" type="tel" name="phone_number" placeholder="Contoh: 081298765432" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
                 </div>
 
                 <div>
-                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Nomor Rumah / Blok</label>
-                    <input type="text" name="house_number" placeholder="Contoh: Blok A No. 03" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
+                    <label for="add-modal-house-number" style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Nomor Rumah / Blok</label>
+                    <input id="add-modal-house-number" type="text" name="house_number" placeholder="Contoh: Blok A No. 03" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
                 </div>
 
                 <div>
-                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Kata Sandi Awal (Min. 6 Karakter)</label>
-                    <input type="password" name="password" placeholder="Minimal 6 karakter..." minlength="6" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
+                    <label for="add-modal-password" style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Kata Sandi Awal (Min. 8 Karakter)</label>
+                    <input id="add-modal-password" type="password" name="password" placeholder="Minimal 8 karakter..." minlength="8" maxlength="72" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
                 </div>
 
                 <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px;">
@@ -180,19 +180,19 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Reset Password Petugas -->
-    <div x-show="showResetModal" style="position: fixed; inset: 0; z-index: 100; background: rgba(16, 51, 42, 0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showResetModal" aria-labelledby="reset-modal-title">
         <div @click.away="showResetModal = false" style="background: white; border-radius: 20px; width: 100%; max-width: 440px; padding: 26px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span style="display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #fef3c7; color: #92400e;">
                         <x-icon name="lock" size="18" />
                     </span>
-                    <h3 style="margin: 0; font: 800 17px 'Manrope', sans-serif; color: #173f35;">Ganti Kata Sandi</h3>
+                    <h3 id="reset-modal-title" style="margin: 0; font: 800 17px 'Manrope', sans-serif; color: #173f35;">Ganti Kata Sandi</h3>
                 </div>
-                <button @click="showResetModal = false" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">
+                <button type="button" aria-label="Tutup" @click="showResetModal = false" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">
                     <x-icon name="close" size="18" />
                 </button>
             </div>
@@ -204,8 +204,8 @@
             <form :action="'{{ url('/admin/petugas') }}/' + (selectedOfficer?.id ?? '') + '/reset-password'" method="POST" style="display: grid; gap: 14px;">
                 @csrf
                 <div>
-                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Kata Sandi Baru (Min. 6 Karakter)</label>
-                    <input type="password" name="new_password" placeholder="Masukkan sandi baru..." minlength="6" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
+                    <label for="reset-modal-new-password" style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Kata Sandi Baru (Min. 8 Karakter)</label>
+                    <input autofocus id="reset-modal-new-password" type="password" name="new_password" placeholder="Masukkan sandi baru..." minlength="8" maxlength="72" required style="width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid #d4dfd8; border-radius: 8px; font-size: 13.5px;">
                 </div>
 
                 <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px;">
@@ -214,6 +214,6 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 </div>
 @endsection

@@ -141,7 +141,7 @@
 
         <!-- Kolom Kanan: Pengaturan Akun & Formulir Ganti PIN -->
         <div style="display: flex; flex-direction: column; gap: 20px;">
-            <section class="warga-profile-card" aria-labelledby="withdrawal-title" style="background: #ffffff; border: 1px solid #dce6df; border-radius: 18px; padding: 22px;" x-data="{ channel: '{{ old('channel', 'tunai') }}' }">
+            <section class="warga-profile-card" aria-labelledby="withdrawal-title" style="background: #ffffff; border: 1px solid #dce6df; border-radius: 18px; padding: 22px;" x-data="{ channel: {{ Js::from(old('channel', 'tunai')) }} }">
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
                     <h3 id="withdrawal-title" style="margin: 0; font-size: 1.15rem; color: #10382d; font-weight: 700;">Persetujuan Penarikan Saldo</h3>
                     <span style="background: #e8f5e9; color: #166534; font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">
@@ -176,22 +176,25 @@
 
                     <!-- Pilihan Jalur Pencairan -->
                     <div class="form-group" style="margin-bottom: 14px;">
-                        <label style="font-weight: 600; font-size: 0.88rem; margin-bottom: 8px; display: block; color: #10382d;">Metode Penyaluran Dana</label>
-                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
+                        <div id="channel-label" style="font-weight: 600; font-size: 0.88rem; margin-bottom: 8px; display: block; color: #10382d;">Metode Penyaluran Dana</div>
+                        <div role="group" aria-labelledby="channel-label" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
                             <button type="button" 
                                 @click="channel = 'tunai'" 
+                                :aria-pressed="(channel === 'tunai').toString()"
                                 :style="channel === 'tunai' ? 'background: #173f35; color: #ffffff; border-color: #173f35; font-weight: 700;' : 'background: #f8fafc; color: #475569; border-color: #cbd5e1;'"
                                 style="border: 1px solid; border-radius: 10px; padding: 10px 6px; font-size: 0.82rem; cursor: pointer; text-align: center; transition: all 0.2s;">
                                 💵 Tunai Posko
                             </button>
                             <button type="button" 
                                 @click="channel = 'transfer_bank'" 
+                                :aria-pressed="(channel === 'transfer_bank').toString()"
                                 :style="channel === 'transfer_bank' ? 'background: #173f35; color: #ffffff; border-color: #173f35; font-weight: 700;' : 'background: #f8fafc; color: #475569; border-color: #cbd5e1;'"
                                 style="border: 1px solid; border-radius: 10px; padding: 10px 6px; font-size: 0.82rem; cursor: pointer; text-align: center; transition: all 0.2s;">
                                 🏦 Transfer Bank
                             </button>
                             <button type="button" 
                                 @click="channel = 'ewallet'" 
+                                :aria-pressed="(channel === 'ewallet').toString()"
                                 :style="channel === 'ewallet' ? 'background: #173f35; color: #ffffff; border-color: #173f35; font-weight: 700;' : 'background: #f8fafc; color: #475569; border-color: #cbd5e1;'"
                                 style="border: 1px solid; border-radius: 10px; padding: 10px 6px; font-size: 0.82rem; cursor: pointer; text-align: center; transition: all 0.2s;">
                                 📱 E-Wallet

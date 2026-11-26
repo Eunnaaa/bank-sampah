@@ -226,25 +226,25 @@
 
             <!-- Tabel Baris Timbangan -->
             <div style="margin-top: 24px;">
-                <label><strong>2. Rincian Komoditas &amp; Bobot Timbangan</strong></label>
-                <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 12px;">
+                <div id="weigh-items-label"><strong>2. Rincian Komoditas &amp; Bobot Timbangan</strong></div>
+                <div role="group" aria-labelledby="weigh-items-label" style="margin-top: 10px; display: flex; flex-direction: column; gap: 12px;">
                     <template x-for="(it, idx) in items" :key="idx">
                         <div style="display: flex; gap: 12px; align-items: center; background: #fafafa; padding: 12px; border-radius: 8px; border: 1px solid #ebebeb;">
                             <div style="flex: 2;">
-                                <select class="calc-select" style="height: 44px; width: 100%;" x-model="it.category_id">
+                                <select class="calc-select" style="height: 44px; width: 100%;" x-model="it.category_id" :aria-label="`Komoditas baris ${idx + 1}`">
                                     <template x-for="cat in categories" :key="cat.id">
                                         <option :value="cat.id" x-text="`${cat.name} (Rp ${Number(cat.price_per_unit).toLocaleString('id-ID')}/${cat.unit})`"></option>
                                     </template>
                                 </select>
                             </div>
                             <div style="flex: 1;">
-                                <input type="number" step="0.01" min="0.01" placeholder="Bobot" class="calc-input" style="height: 44px;" x-model="it.weight">
+                                <input type="number" step="0.01" min="0.01" placeholder="Bobot" class="calc-input" style="height: 44px;" x-model="it.weight" :aria-label="`Bobot baris ${idx + 1}`">
                             </div>
                             <div style="flex: 1; text-align: right; font-weight: 700; color: #1b5e20;">
                                 <small>Perkiraan</small><br>
                                 <span x-text="'Rp ' + getSubtotal(it).toLocaleString('id-ID')"></span>
                             </div>
-                            <button type="button" @click="removeRow(idx)" style="background: none; border: none; cursor: pointer; color: #c62828; display: flex; align-items: center;" title="Hapus baris">
+                            <button type="button" @click="removeRow(idx)" style="background: none; border: none; cursor: pointer; color: #c62828; display: flex; align-items: center;" title="Hapus baris" :aria-label="`Hapus baris ${idx + 1}`">
                                 <x-icon name="trash" size="16" />
                             </button>
                         </div>
@@ -295,11 +295,11 @@
     </div>
 
     <!-- Modal Struk WhatsApp & Print -->
-    <div class="overlay modal-overlay" x-show="showReceiptModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showReceiptModal" aria-labelledby="receipt-modal-title">
         <div class="modal-card" style="max-width: 500px;">
             <div class="modal-head">
-                <h3>Struk Setoran Berhasil</h3>
-                <button type="button" class="modal-close" @click="showReceiptModal = false">&times;</button>
+                <h3 id="receipt-modal-title">Struk Setoran Berhasil</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showReceiptModal = false">&times;</button>
             </div>
             <div style="padding: 16px 0;">
                 <div style="text-align: center; margin-bottom: 16px;">
@@ -321,37 +321,37 @@
                 </a>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Pendaftaran Cepat Warga Baru -->
-    <div class="overlay modal-overlay" x-show="showQuickAddResident" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showQuickAddResident" aria-labelledby="quick-add-resident-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>Daftar Cepat Nasabah Baru</h3>
-                <button type="button" class="modal-close" @click="showQuickAddResident = false">&times;</button>
+                <h3 id="quick-add-resident-title">Daftar Cepat Nasabah Baru</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showQuickAddResident = false">&times;</button>
             </div>
             <form @submit.prevent="quickSaveResident()">
                 <div class="form-group">
-                    <label>Nama Lengkap Warga</label>
-                    <input type="text" class="calc-input" x-model="newResident.full_name" placeholder="Contoh: Ibu Rina" required>
+                    <label for="quick-add-resident-full-name">Nama Lengkap Warga</label>
+                    <input autofocus id="quick-add-resident-full-name" type="text" class="calc-input" x-model="newResident.full_name" placeholder="Contoh: Ibu Rina" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Nomor WhatsApp Aktif</label>
-                    <input type="tel" class="calc-input" x-model="newResident.phone_number" placeholder="Contoh: 081234567890" required>
+                    <label for="quick-add-resident-phone-number">Nomor WhatsApp Aktif</label>
+                    <input id="quick-add-resident-phone-number" type="tel" class="calc-input" x-model="newResident.phone_number" placeholder="Contoh: 081234567890" required>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
                     <div class="form-group">
-                        <label>RT</label>
-                        <input type="text" class="calc-input" x-model="newResident.rt" required>
+                        <label for="quick-add-resident-rt">RT</label>
+                        <input id="quick-add-resident-rt" type="text" class="calc-input" x-model="newResident.rt" required>
                     </div>
                     <div class="form-group">
-                        <label>RW</label>
-                        <input type="text" class="calc-input" x-model="newResident.rw" required>
+                        <label for="quick-add-resident-rw">RW</label>
+                        <input id="quick-add-resident-rw" type="text" class="calc-input" x-model="newResident.rw" required>
                     </div>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Nomor Rumah / Blok</label>
-                    <input type="text" class="calc-input" x-model="newResident.house_number" placeholder="Contoh: Blok C No. 08" required>
+                    <label for="quick-add-resident-house-number">Nomor Rumah / Blok</label>
+                    <input id="quick-add-resident-house-number" type="text" class="calc-input" x-model="newResident.house_number" placeholder="Contoh: Blok C No. 08" required>
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showQuickAddResident = false">Batal</button>
@@ -359,14 +359,14 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Pindai / Input Kode QR Nasabah -->
-    <div class="overlay modal-overlay" x-show="showScanQrModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showScanQrModal" aria-labelledby="scan-qr-modal-title">
         <div class="modal-card" style="max-width: 440px;">
             <div class="modal-head">
-                <h3>Pindai QR Kartu Nasabah</h3>
-                <button type="button" class="modal-close" @click="showScanQrModal = false">&times;</button>
+                <h3 id="scan-qr-modal-title">Pindai QR Kartu Nasabah</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showScanQrModal = false">&times;</button>
             </div>
             <div style="padding: 16px 0;">
                 <p style="font-size: 13px; color: #475569; margin: 0 0 14px;">
@@ -374,8 +374,8 @@
                 </p>
                 <form @submit.prevent="scanQrCode()">
                     <div class="form-group">
-                        <label>Kode QR / No. WhatsApp</label>
-                        <input
+                        <label for="scan-qr-modal-code">Kode QR / No. WhatsApp</label>
+                        <input id="scan-qr-modal-code"
                             type="text"
                             class="calc-input"
                             x-model="qrScanInput"
@@ -394,6 +394,6 @@
                 </form>
             </div>
         </div>
-    </div>
+    </dialog>
 </div>
 @endsection

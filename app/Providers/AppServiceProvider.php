@@ -31,10 +31,12 @@ class AppServiceProvider extends ServiceProvider
         Paginator::useBootstrapFive();
 
         RateLimiter::for('credentials', function (Request $request): array {
-            $account = Profile::normalizePhoneNumber((string) $request->input('phone', $request->input('phone_number', '')));
+            $phone = (string) $request->input('phone', $request->input('phone_number', ''));
+            $account = Profile::whereIn('phone_number', Profile::getPhoneVariations($phone))->value('id')
+                ?? Profile::normalizePhoneNumber($phone);
             if ($request->routeIs('balance.change-pin')) {
                 $account = (string) $request->input('resident_id', '');
-            } elseif (in_array($request->route()->getActionMethod(), ['changePin', 'authorizeWithdrawal'], true)) {
+            } elseif ($request->routeIs('admin.password.update') || in_array($request->route()->getActionMethod(), ['changePin', 'authorizeWithdrawal'], true)) {
                 $account = (string) ($request->user()?->id ?? $request->session()->get('resident_id', ''));
             }
 

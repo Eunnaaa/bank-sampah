@@ -55,7 +55,7 @@ class CategoryController extends Controller
     {
         return DB::transaction(function () use ($request, $id): RedirectResponse {
             $request->validate([
-                'price_per_unit' => 'required|integer|min:1',
+                'price_per_unit' => 'required|integer|min:1|max:2147483647',
             ]);
 
             $cat = WasteCategory::forTenant(auth()->user()->tenant_id)->lockForUpdate()->findOrFail($id);

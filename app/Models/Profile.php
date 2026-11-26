@@ -2,15 +2,23 @@
 
 namespace App\Models;
 
+use App\Services\PinLockout;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 
 class Profile extends Authenticatable
 {
+    public const DEMO_PASSWORDS = ['admin123456', 'petugas123456'];
+
+    public const PHONE_PATTERN = '/^0[0-9]{7,15}$/';
+
+    public const PHONE_PATTERN_MESSAGE = 'Nomor WhatsApp harus 8 sampai 16 digit.';
+
     #[Scope]
     protected function forTenant(Builder $query, string $tenantId): Builder
     {
@@ -39,6 +47,10 @@ class Profile extends Authenticatable
             if ($profile->isDirty(['password_hash', 'pin_hash'])) {
                 $profile->session_version = (string) Str::uuid();
                 $profile->withdrawal_approval = null;
+            }
+
+            if ($profile->isDirty('pin_hash')) {
+                app(PinLockout::class)->clear($profile);
             }
         });
     }
@@ -81,6 +93,11 @@ class Profile extends Authenticatable
     public function officerTransactions()
     {
         return $this->hasMany(Transaction::class, 'officer_id');
+    }
+
+    public function officerSales(): HasMany
+    {
+        return $this->hasMany(OfftakerSale::class, 'officer_id');
     }
 
     public function getHouseholdCodeAttribute(): string

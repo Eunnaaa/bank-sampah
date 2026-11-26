@@ -159,11 +159,11 @@
     </div>
 
     <!-- Modal Struk Digital Nasabah -->
-    <div class="modal-overlay" x-show="showReceiptModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showReceiptModal" aria-labelledby="receipt-modal-title">
         <div class="modal-card" style="max-width: 480px;">
             <div class="modal-head">
-                <h3>Struk Bukti Transaksi</h3>
-                <button type="button" class="modal-close" @click="showReceiptModal = false">&times;</button>
+                <h3 id="receipt-modal-title">Struk Bukti Transaksi</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showReceiptModal = false">&times;</button>
             </div>
             <div style="padding: 16px 0;" x-show="receiptData">
                 <div style="background: #f8faf8; border: 1px solid #e2e8f0; padding: 16px; border-radius: 10px; font-size: 13.5px; line-height: 1.6;">
@@ -219,6 +219,6 @@
                 </a>
             </div>
         </div>
-    </div>
+    </dialog>
 </div>
 @endsection

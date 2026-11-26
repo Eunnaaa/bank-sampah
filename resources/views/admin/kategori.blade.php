@@ -96,7 +96,7 @@
                                 </button>
                             </form>
 
-                            <form action="{{ route('admin.categories.destroy', $cat->id) }}" method="POST" style="display: inline;" onsubmit="return confirm('Apakah Anda yakin ingin menghapus komoditas {{ $cat->name }}? Bila terdapat riwayat transaksi, komoditas akan otomatis dinonaktifkan.');">
+                            <form action="{{ route('admin.categories.destroy', $cat->id) }}" method="POST" style="display: inline;" onsubmit="return confirm({{ Js::from('Apakah Anda yakin ingin menghapus komoditas '.$cat->name.'? Bila terdapat riwayat transaksi, komoditas akan otomatis dinonaktifkan.') }});">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="secondary-button" style="padding: 4px 8px; font-size: 0.8rem; color: #dc2626; display: inline-flex; align-items: center;" title="Hapus Komoditas">
@@ -118,29 +118,29 @@
 
     <!-- Modal Tambah Komoditas -->
     @can('admin-only')
-    <div class="overlay modal-overlay" x-show="showAddModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showAddModal" aria-labelledby="add-modal-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>Tambah Komoditas Baru</h3>
-                <button type="button" class="modal-close" @click="showAddModal = false">&times;</button>
+                <h3 id="add-modal-title">Tambah Komoditas Baru</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showAddModal = false">&times;</button>
             </div>
             <form action="{{ route('admin.categories.store') }}" method="POST">
                 @csrf
                 <div class="form-group">
-                    <label>Nama Komoditas Sampah</label>
-                    <input type="text" name="name" class="calc-input" placeholder="Contoh: Kaleng Minuman Aluminium" required>
+                    <label for="add-modal-name">Nama Komoditas Sampah</label>
+                    <input autofocus id="add-modal-name" type="text" name="name" class="calc-input" placeholder="Contoh: Kaleng Minuman Aluminium" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Satuan Ukur</label>
-                    <select name="unit" class="calc-select" style="height: 44px; width: 100%;" required>
+                    <label for="add-modal-unit">Satuan Ukur</label>
+                    <select id="add-modal-unit" name="unit" class="calc-select" style="height: 44px; width: 100%;" required>
                         <option value="kg">Kilogram (kg)</option>
                         <option value="liter">Liter (liter)</option>
                         <option value="unit">Unit / Satuan (unit)</option>
                     </select>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Harga Beli Per Satuan (Rp)</label>
-                    <input type="number" name="price_per_unit" min="1" class="calc-input" placeholder="Contoh: 4500" required>
+                    <label for="add-modal-price-per-unit">Harga Beli Per Satuan (Rp)</label>
+                    <input id="add-modal-price-per-unit" type="number" name="price_per_unit" min="1" class="calc-input" placeholder="Contoh: 4500" required>
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showAddModal = false">Batal</button>
@@ -148,33 +148,33 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Edit Komoditas -->
-    <div class="overlay modal-overlay" x-show="showEditModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showEditModal" aria-labelledby="edit-modal-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>Edit Komoditas</h3>
-                <button type="button" class="modal-close" @click="showEditModal = false">&times;</button>
+                <h3 id="edit-modal-title">Edit Komoditas</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showEditModal = false">&times;</button>
             </div>
             <form :action="`/admin/kategori/${editForm.id}`" method="POST">
                 @csrf
                 @method('PUT')
                 <div class="form-group">
-                    <label>Nama Komoditas</label>
-                    <input type="text" name="name" class="calc-input" x-model="editForm.name" required>
+                    <label for="edit-modal-name">Nama Komoditas</label>
+                    <input autofocus id="edit-modal-name" type="text" name="name" class="calc-input" x-model="editForm.name" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Satuan Ukur</label>
-                    <select name="unit" class="calc-select" style="height: 44px; width: 100%;" x-model="editForm.unit" required>
+                    <label for="edit-modal-unit">Satuan Ukur</label>
+                    <select id="edit-modal-unit" name="unit" class="calc-select" style="height: 44px; width: 100%;" x-model="editForm.unit" required>
                         <option value="kg">Kilogram (kg)</option>
                         <option value="liter">Liter (liter)</option>
                         <option value="unit">Unit / Satuan (unit)</option>
                     </select>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Harga Beli Per Satuan (Rp)</label>
-                    <input type="number" name="price_per_unit" min="1" class="calc-input" x-model="editForm.price_per_unit" required>
+                    <label for="edit-modal-price-per-unit">Harga Beli Per Satuan (Rp)</label>
+                    <input id="edit-modal-price-per-unit" type="number" name="price_per_unit" min="1" class="calc-input" x-model="editForm.price_per_unit" required>
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showEditModal = false">Batal</button>
@@ -182,7 +182,7 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
     @endcan
 </div>
 @endsection

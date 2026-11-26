@@ -35,8 +35,8 @@ class OfficerController extends Controller
                 'tenant_id' => $tenantId,
                 'full_name' => $validated['full_name'],
                 'phone_number' => $validated['phone_number'],
-                'rt' => $request->input('rt', auth()->user()->rt ?? '05'),
-                'rw' => $request->input('rw', auth()->user()->rw ?? '08'),
+                'rt' => $validated['rt'] ?? auth()->user()->rt ?? '05',
+                'rw' => $validated['rw'] ?? auth()->user()->rw ?? '08',
                 'house_number' => $validated['house_number'],
                 'role' => 'officer', // STRICTLY OFFICER - RT TIDAK DAPAT MEMBUAT ADMIN BARU
                 'balance' => 0,
@@ -65,7 +65,7 @@ class OfficerController extends Controller
             $officer = Profile::forTenant(auth()->user()->tenant_id)->where('id', $id)->where('role', 'officer')->lockForUpdate()->firstOrFail();
 
             $request->validate([
-                'new_password' => 'required|string|min:6',
+                'new_password' => 'required|string|min:8|max:72',
             ]);
 
             $officer->update([
@@ -94,8 +94,8 @@ class OfficerController extends Controller
             $officer = Profile::forTenant(auth()->user()->tenant_id)->where('id', $id)->where('role', 'officer')->lockForUpdate()->firstOrFail();
 
             // Jangan hapus jika ada riwayat transaksi penimbangan agar data audit tetap utuh
-            if ($officer->officerTransactions()->exists()) {
-                return back()->with('error', "Petugas {$officer->full_name} memiliki riwayat transaksi penimbangan dan tidak dapat dihapus demi integritas data.");
+            if ($officer->officerTransactions()->exists() || $officer->officerSales()->exists()) {
+                return back()->with('error', "Petugas {$officer->full_name} memiliki riwayat penimbangan atau penjualan dan tidak dapat dihapus demi integritas data.");
             }
 
             $officerName = $officer->full_name;

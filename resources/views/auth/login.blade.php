@@ -115,7 +115,6 @@
                 @endif
 
                 <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5; color: #166534;">
-                    <div><strong>Nasabah:</strong> {{ $resident->full_name ?? '' }}</div>
                     <div><strong>WhatsApp:</strong> {{ $phone ?? '' }}</div>
                 </div>
 

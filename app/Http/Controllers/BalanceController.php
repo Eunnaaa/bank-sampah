@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\ActivateResidentAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Services\PinLockout;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,12 +14,14 @@ use Illuminate\Validation\ValidationException;
 
 class BalanceController extends Controller
 {
+    public const FAILED_SEARCH_MESSAGE = 'Nomor WhatsApp atau PIN tidak sesuai. PIN yang salah berulang kali akan mengunci akun sementara. Hubungi pengurus RT jika belum terdaftar atau lupa PIN.';
+
     public function index()
     {
         return view('cek-saldo', ['result' => null, 'activationRequired' => false]);
     }
 
-    public function search(Request $request, ActivateResidentAction $action)
+    public function search(Request $request, ActivateResidentAction $action, PinLockout $pinLockout)
     {
         $phoneInput = $request->input('phone', '');
         $cleanPhone = preg_replace('/\D/', '', $phoneInput);
@@ -39,7 +42,7 @@ class BalanceController extends Controller
             ->first();
 
         if (! $resident) {
-            return back()->with('error', 'Nomor WhatsApp belum terdaftar. Periksa kembali atau hubungi pengurus RT.')->withInput($request->only('phone'));
+            return back()->with('error', self::FAILED_SEARCH_MESSAGE)->withInput($request->only('phone'));
         }
 
         if (! $resident->pin_hash) {
@@ -55,8 +58,8 @@ class BalanceController extends Controller
             } catch (ValidationException $exception) {
                 return back()->with('error', $exception->getMessage());
             }
-        } elseif (! Hash::check($pin, $resident->pin_hash)) {
-            return back()->with('error', 'PIN keamanan salah. Silakan coba kembali atau hubungi pengurus jika lupa.');
+        } elseif (! $pinLockout->verify($resident, $pin)) {
+            return back()->with('error', self::FAILED_SEARCH_MESSAGE)->withInput($request->only('phone'));
         }
 
         // Ambil riwayat mutasi transaksi
@@ -73,9 +76,9 @@ class BalanceController extends Controller
         ]);
     }
 
-    public function changePin(Request $request): RedirectResponse
+    public function changePin(Request $request, PinLockout $pinLockout): RedirectResponse
     {
-        return DB::transaction(function () use ($request): RedirectResponse {
+        return DB::transaction(function () use ($request, $pinLockout): RedirectResponse {
             $request->validate([
                 'resident_id' => 'required|uuid',
                 'current_pin' => 'required|digits:4',
@@ -84,8 +87,8 @@ class BalanceController extends Controller
 
             $resident = Profile::where('id', $request->resident_id)->where('role', 'resident')->lockForUpdate()->firstOrFail();
 
-            if (! $resident->pin_hash || ! Hash::check($request->current_pin, $resident->pin_hash)) {
-                return back()->with('error', 'PIN lama Anda tidak sesuai.');
+            if (! $pinLockout->verify($resident, $request->current_pin)) {
+                return back()->with('error', $pinLockout->lockMessage($resident) ?? 'PIN lama Anda tidak sesuai.');
             }
 
             $resident->update(['pin_hash' => Hash::make($request->new_pin)]);

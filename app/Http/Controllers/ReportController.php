@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
+use App\Services\PdfReportService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -79,18 +81,16 @@ class ReportController extends Controller
 
     public function exportCsv(Request $request)
     {
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="rekap_komoditas_'.now(config('app.business_timezone'))->format('Ymd_His').'.csv"',
-        ];
-
+        $filename = 'rekap_komoditas_'.now(config('app.business_timezone'))->format('Ymd_His').'.csv';
         $query = $this->filteredTransactions($request);
-        $callback = function () use ($query) {
+        $tenantId = $request->user()->tenant_id;
+
+        $callback = function () use ($query, $tenantId) {
             $file = fopen('php://output', 'w');
             fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF)); // BOM UTF-8
             $this->writeCsvRow($file, ['Nama Komoditas', 'Satuan', 'Total Bobot/Volume', 'Total Nilai (Rp)']);
 
-            $categories = WasteCategory::forTenant(auth()->user()->tenant_id)->get();
+            $categories = WasteCategory::forTenant($tenantId)->get();
             $itemsTotals = TransactionItem::whereIn('transaction_id', (clone $query)->select('transactions.id'))
                 ->groupBy('category_id')
                 ->selectRaw('category_id, sum(weight) as total_weight, sum(subtotal) as total_subtotal')
@@ -106,17 +106,20 @@ class ReportController extends Controller
             fclose($file);
         };
 
-        return response()->stream($callback, 200, $headers);
+        return response()->stream($callback, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
     }
 
     public function exportLedger(Request $request)
     {
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="buku_besar_transaksi_'.now(config('app.business_timezone'))->format('Ymd_His').'.csv"',
-        ];
-
+        $filename = 'buku_besar_transaksi_'.now(config('app.business_timezone'))->format('Ymd_His').'.csv';
         $query = $this->filteredTransactions($request);
+
         $callback = function () use ($query) {
             $file = fopen('php://output', 'w');
             fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
@@ -132,18 +135,115 @@ class ReportController extends Controller
                         $tx->isDepositCredit() => 'SETORAN',
                         default => 'PENCAIRAN_'.strtoupper($tx->withdrawalChannel()),
                     },
-                    $tx->resident?->full_name ?? '-',
-                    $tx->resident?->household_code ?? '-',
+                    $tx->resident?->full_name ?? '',
+                    $tx->resident?->household_code ?? '',
                     $tx->total_amount,
-                    $tx->officer?->full_name ?? '-',
-                    $tx->notes ?? '-',
+                    $tx->officer?->full_name ?? '',
+                    $tx->notes ?? '',
                     $tx->reversal_of_id,
                 ]);
             }
             fclose($file);
         };
 
-        return response()->stream($callback, 200, $headers);
+        return response()->stream($callback, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function exportPdf(Request $request, PdfReportService $pdfService)
+    {
+        $user = $request->user();
+        $tenant = $user->tenant ?? Tenant::findOrFail($user->tenant_id);
+
+        $query = $this->filteredTransactions($request);
+        $period = $request->input('period') ?: 'month';
+        $periodLabel = match ($period) {
+            'today' => 'Hari Ini',
+            'month' => 'Bulan Ini ('.now(config('app.business_timezone'))->translatedFormat('F Y').')',
+            default => 'Semua Periode',
+        };
+
+        $totalDeposit = (clone $query)->where('type', 'deposit')->sum('total_amount');
+        $totalWithdrawal = (clone $query)->where('type', 'withdrawal')->sum('total_amount');
+        $totalDepositCount = (clone $query)->where('type', 'deposit')->whereNull('reversal_of_id')->count();
+
+        $categories = WasteCategory::forTenant($user->tenant_id)->get();
+        $itemsTotals = TransactionItem::whereIn('transaction_id', (clone $query)->select('transactions.id'))
+            ->groupBy('category_id')
+            ->selectRaw('category_id, sum(weight) as total_weight, sum(subtotal) as total_subtotal')
+            ->get()
+            ->keyBy('category_id');
+
+        $categoriesSummary = $categories->map(function ($cat) use ($itemsTotals) {
+            $item = $itemsTotals->get($cat->id);
+
+            return [
+                'name' => $cat->name,
+                'unit' => $cat->unit,
+                'total_weight' => round((float) ($item?->total_weight ?? 0), 2),
+                'total_subtotal' => (int) ($item?->total_subtotal ?? 0),
+            ];
+        });
+
+        $pdfContent = $pdfService->generateCommodityReport(
+            $tenant,
+            $periodLabel,
+            $totalDeposit,
+            $totalWithdrawal,
+            $totalDepositCount,
+            $categoriesSummary,
+            now(config('app.business_timezone'))
+        );
+
+        $filename = 'rekap_komoditas_'.now(config('app.business_timezone'))->format('Ymd_His').'.pdf';
+
+        return response($pdfContent, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Content-Length' => strlen($pdfContent),
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function exportLedgerPdf(Request $request, PdfReportService $pdfService)
+    {
+        $user = $request->user();
+        $tenant = $user->tenant ?? Tenant::findOrFail($user->tenant_id);
+
+        $query = $this->filteredTransactions($request);
+        $period = $request->input('period') ?: 'month';
+        $periodLabel = match ($period) {
+            'today' => 'Hari Ini',
+            'month' => 'Bulan Ini ('.now(config('app.business_timezone'))->translatedFormat('F Y').')',
+            default => 'Semua Periode',
+        };
+
+        $transactions = $query->with(['resident', 'officer', 'items.category'])->orderByPostedAt('asc')->get();
+
+        $pdfContent = $pdfService->generateLedgerReport(
+            $tenant,
+            $periodLabel,
+            $transactions,
+            now(config('app.business_timezone'))
+        );
+
+        $filename = 'buku_besar_transaksi_'.now(config('app.business_timezone'))->format('Ymd_His').'.pdf';
+
+        return response($pdfContent, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Content-Length' => strlen($pdfContent),
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
     }
 
     private function filteredTransactions(Request $request): Builder
@@ -165,7 +265,8 @@ class ReportController extends Controller
     private function writeCsvRow($file, array $row): void
     {
         $cells = array_map(static function (string|int|float|null $value): string|int|float|null {
-            if (is_string($value) && preg_match('/^(?:[\x00-\x20]*[=+\-@]|[\t\r\n])/u', $value)) {
+            if (is_string($value) && ! preg_match('/^-?\d{1,3}(?:\.\d{3})*(?:,\d+)?$/', $value)
+                && preg_match('/^(?:[\x00-\x20]*[=+\-@]|[\t\r\n])/u', $value)) {
                 return "'".$value;
             }
 

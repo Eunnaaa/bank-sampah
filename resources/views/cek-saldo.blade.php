@@ -167,22 +167,22 @@
         </div>
 
         <!-- Modal Ganti PIN -->
-        <div class="modal-overlay" x-show="showChangePin" style="display: none;" x-cloak>
+        <dialog class="overlay modal-overlay" x-dialog="showChangePin" aria-labelledby="change-pin-title">
             <div class="modal-card">
                 <div class="modal-head">
-                    <h3>Ganti PIN Mandiri</h3>
-                    <button type="button" class="modal-close" @click="showChangePin = false">&times;</button>
+                    <h3 id="change-pin-title">Ganti PIN Mandiri</h3>
+                    <button type="button" class="modal-close" aria-label="Tutup" @click="showChangePin = false">&times;</button>
                 </div>
                 <form action="{{ route('balance.change-pin') }}" method="POST">
                     @csrf
                     <input type="hidden" name="resident_id" value="{{ $result->id }}">
                     <div class="form-group">
-                        <label>PIN Saat Ini (4 Digit)</label>
-                        <input type="password" name="current_pin" maxlength="4" class="calc-input" required>
+                        <label for="change-pin-current-pin">PIN Saat Ini (4 Digit)</label>
+                        <input autofocus id="change-pin-current-pin" type="password" name="current_pin" maxlength="4" class="calc-input" required>
                     </div>
                     <div class="form-group" style="margin-top: 10px;">
-                        <label>PIN Baru (4 Digit)</label>
-                        <input type="password" name="new_pin" maxlength="4" class="calc-input" required>
+                        <label for="change-pin-new-pin">PIN Baru (4 Digit)</label>
+                        <input id="change-pin-new-pin" type="password" name="new_pin" maxlength="4" class="calc-input" required>
                     </div>
                     <div class="modal-actions" style="margin-top: 20px;">
                         <button type="button" class="btn-secondary" @click="showChangePin = false">Batal</button>
@@ -190,7 +190,7 @@
                     </div>
                 </form>
             </div>
-        </div>
+        </dialog>
     </section>
     @else
     <!-- Panduan & FAQ Layanan Cek Saldo Mandiri (Saat Belum Ada Pencarian) -->

@@ -504,11 +504,11 @@
 </div>
 
 <!-- Modal Detail Struk Digital Nasabah -->
-<div class="overlay modal-overlay" x-show="showReceiptModal" style="display: none;" x-cloak>
+<dialog class="overlay modal-overlay" x-dialog="showReceiptModal" aria-labelledby="receipt-modal-title">
     <div class="modal-card" style="max-width: 500px;" @click.away="showReceiptModal = false">
         <div class="modal-head">
-            <h3>Struk Bukti Transaksi</h3>
-            <button type="button" class="modal-close" @click="showReceiptModal = false">&times;</button>
+            <h3 id="receipt-modal-title">Struk Bukti Transaksi</h3>
+            <button type="button" class="modal-close" aria-label="Tutup" @click="showReceiptModal = false">&times;</button>
         </div>
         <div style="padding: 12px 0;">
             <div x-show="isLoadingReceipt" style="text-align: center; padding: 20px; color: #64748b;">
@@ -564,29 +564,29 @@
             </a>
         </div>
     </div>
-</div>
+</dialog>
 
 <!-- Modal Ganti PIN Mandiri -->
-<div class="overlay modal-overlay" x-show="showChangePin" style="display: none;" x-cloak>
+<dialog class="overlay modal-overlay" x-dialog="showChangePin" aria-labelledby="change-pin-title">
     <div class="modal-card" @click.away="showChangePin = false" style="max-width: 420px;">
         <div class="modal-head">
-            <h3>Ganti PIN Mandiri</h3>
-            <button type="button" class="modal-close" @click="showChangePin = false">&times;</button>
+            <h3 id="change-pin-title">Ganti PIN Mandiri</h3>
+            <button type="button" class="modal-close" aria-label="Tutup" @click="showChangePin = false">&times;</button>
         </div>
         <p style="margin: 0 0 16px; font-size: 13px; color: #64748b; line-height: 1.45;">Perbarui 4 digit PIN rahasia untuk akses masuk dan perlindungan saldo tabungan nasabah Anda.</p>
         <form action="{{ route('warga.profil.change-pin') }}" method="POST">
             @csrf
             <div class="form-group" style="margin-bottom: 14px;">
-                <label style="display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">PIN Saat Ini (4 Digit)</label>
-                <input type="password" name="current_pin" maxlength="4" pattern="\d{4}" inputmode="numeric" class="calc-input" style="width: 100%; padding: 10px 14px; border: 1.5px solid #dce6df; border-radius: 10px; font-size: 16px; letter-spacing: 0.25em; text-align: center;" required autofocus placeholder="****">
+                <label for="change-pin-current-pin" style="display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">PIN Saat Ini (4 Digit)</label>
+                <input id="change-pin-current-pin" type="password" name="current_pin" maxlength="4" pattern="\d{4}" inputmode="numeric" class="calc-input" style="width: 100%; padding: 10px 14px; border: 1.5px solid #dce6df; border-radius: 10px; font-size: 16px; letter-spacing: 0.25em; text-align: center;" required autofocus placeholder="****">
             </div>
             <div class="form-group" style="margin-bottom: 14px;">
-                <label style="display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">PIN Baru (4 Digit)</label>
-                <input type="password" name="new_pin" maxlength="4" pattern="\d{4}" inputmode="numeric" class="calc-input" style="width: 100%; padding: 10px 14px; border: 1.5px solid #dce6df; border-radius: 10px; font-size: 16px; letter-spacing: 0.25em; text-align: center;" required placeholder="****">
+                <label for="change-pin-new-pin" style="display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">PIN Baru (4 Digit)</label>
+                <input id="change-pin-new-pin" type="password" name="new_pin" maxlength="4" pattern="\d{4}" inputmode="numeric" class="calc-input" style="width: 100%; padding: 10px 14px; border: 1.5px solid #dce6df; border-radius: 10px; font-size: 16px; letter-spacing: 0.25em; text-align: center;" required placeholder="****">
             </div>
             <div class="form-group" style="margin-bottom: 20px;">
-                <label style="display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">Konfirmasi PIN Baru (4 Digit)</label>
-                <input type="password" name="new_pin_confirmation" maxlength="4" pattern="\d{4}" inputmode="numeric" class="calc-input" style="width: 100%; padding: 10px 14px; border: 1.5px solid #dce6df; border-radius: 10px; font-size: 16px; letter-spacing: 0.25em; text-align: center;" required placeholder="****">
+                <label for="change-pin-new-pin-confirmation" style="display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">Konfirmasi PIN Baru (4 Digit)</label>
+                <input id="change-pin-new-pin-confirmation" type="password" name="new_pin_confirmation" maxlength="4" pattern="\d{4}" inputmode="numeric" class="calc-input" style="width: 100%; padding: 10px 14px; border: 1.5px solid #dce6df; border-radius: 10px; font-size: 16px; letter-spacing: 0.25em; text-align: center;" required placeholder="****">
             </div>
             <div class="modal-actions" style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button type="button" class="secondary-button" @click="showChangePin = false">Batal</button>
@@ -594,6 +594,6 @@
             </div>
         </form>
     </div>
-</div>
+</dialog>
 </div>
 @endsection

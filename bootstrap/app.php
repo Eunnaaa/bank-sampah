@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureCredentialsAreCurrent;
 use App\Http\Middleware\ResidentAuthMiddleware;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\StaffAuthMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -15,7 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [EnsureCredentialsAreCurrent::class]);
+        $middleware->web(append: [EnsureCredentialsAreCurrent::class, SecurityHeaders::class]);
         $middleware->alias([
             'resident.auth' => ResidentAuthMiddleware::class,
             'staff.auth' => StaffAuthMiddleware::class,

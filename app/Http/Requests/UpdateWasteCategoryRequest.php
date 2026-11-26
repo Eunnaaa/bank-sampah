@@ -25,7 +25,7 @@ class UpdateWasteCategoryRequest extends FormRequest
         return [
             'name' => 'required|string|max:100',
             'unit' => 'required|in:kg,liter,unit',
-            'price_per_unit' => 'required|integer|min:1',
+            'price_per_unit' => 'required|integer|min:1|max:2147483647',
         ];
     }
 }

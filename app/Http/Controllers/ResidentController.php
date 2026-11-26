@@ -62,12 +62,12 @@ class ResidentController extends Controller
 
             $request->validate([
                 'full_name' => 'required|string|max:255',
-                'phone_number' => 'required|string|unique:profiles,phone_number',
+                'phone_number' => ['required', 'string', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number'],
                 'rt' => 'required|string|max:10',
                 'rw' => 'required|string|max:10',
                 'house_number' => 'required|string|max:50',
                 'savings_type' => 'nullable|string|in:regular,eid,charity',
-            ]);
+            ], ['phone_number.regex' => Profile::PHONE_PATTERN_MESSAGE]);
 
             $tenantId = auth()->user()->tenant_id;
 
@@ -122,12 +122,12 @@ class ResidentController extends Controller
 
             $validated = $request->validate([
                 'full_name' => 'required|string|max:255',
-                'phone_number' => 'required|string|unique:profiles,phone_number,'.$resident->id,
+                'phone_number' => ['required', 'string', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number,'.$resident->id],
                 'rt' => 'required|string|max:10',
                 'rw' => 'required|string|max:10',
                 'house_number' => 'required|string|max:50',
                 'savings_type' => 'nullable|string|in:regular,eid,charity',
-            ]);
+            ], ['phone_number.regex' => Profile::PHONE_PATTERN_MESSAGE]);
 
             $oldName = $resident->full_name;
             $resident->update($validated);

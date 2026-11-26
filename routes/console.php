@@ -61,9 +61,9 @@ Artisan::command('bank-sampah:init', function (): int {
         'rt' => ['required', 'digits_between:1,10'],
         'rw' => ['required', 'digits_between:1,10'],
         'full_name' => ['required', 'string', 'max:255'],
-        'phone_number' => ['required', 'regex:/^0[0-9]{7,15}$/', 'unique:profiles,phone_number'],
+        'phone_number' => ['required', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number'],
         'house_number' => ['required', 'string', 'max:50'],
-        'password' => ['required', 'string', 'min:12', 'confirmed', 'regex:/\A[^\x00]{12,72}\z/', Rule::notIn(['admin123456', 'petugas123456'])],
+        'password' => ['required', 'string', 'min:12', 'confirmed', 'regex:/\A[^\x00]{12,72}\z/', Rule::notIn(Profile::DEMO_PASSWORDS)],
     ]);
 
     if ($validator->fails()) {

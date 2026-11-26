@@ -96,10 +96,10 @@
             <h2 style="margin: 0 0 16px; font-size: 16px; font-weight: 800; color: #173f35;">1. Informasi Pembeli / Pengepul</h2>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
                 <div>
-                    <label style="display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                    <label for="sale-buyer-name" style="display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;">
                         Nama Pengepul / Perusahaan Daur Ulang <span style="color: #ef4444;">*</span>
                     </label>
-                    <input
+                    <input id="sale-buyer-name"
                         type="text"
                         name="buyer_name"
                         value="{{ old('buyer_name') }}"
@@ -128,10 +128,10 @@
             </div>
 
             <div style="margin-top: 14px;">
-                <label style="display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                <label for="sale-notes" style="display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;">
                     Catatan Tambahan (Opsional)
                 </label>
-                <input
+                <input id="sale-notes"
                     type="text"
                     name="notes"
                     value="{{ old('notes') }}"
@@ -163,10 +163,11 @@
                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 12px; align-items: flex-end;">
                         <!-- Dropdown Komoditas -->
                         <div>
-                            <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
+                            <label :for="`sale-item-${idx}-category`" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
                                 Jenis Komoditas
                             </label>
                             <select
+                                :id="`sale-item-${idx}-category`"
                                 :name="`items[${idx}][category_id]`"
                                 x-model="it.category_id"
                                 @change="onCategoryChange(idx)"
@@ -182,10 +183,11 @@
 
                         <!-- Bobot Terjual -->
                         <div>
-                            <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
+                            <label :for="`sale-item-${idx}-weight`" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
                                 Berat Dijual (<span x-text="getCategory(it.category_id)?.unit || 'kg'"></span>)
                             </label>
                             <input
+                                :id="`sale-item-${idx}-weight`"
                                 type="number"
                                 :name="`items[${idx}][weight]`"
                                 x-model.number="it.weight"
@@ -199,10 +201,11 @@
 
                         <!-- Harga Jual ke Pengepul -->
                         <div>
-                            <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
+                            <label :for="`sale-item-${idx}-price`" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
                                 Harga Jual Pengepul (Rp/<span x-text="getCategory(it.category_id)?.unit || 'kg'"></span>)
                             </label>
                             <input
+                                :id="`sale-item-${idx}-price`"
                                 type="number"
                                 :name="`items[${idx}][selling_price_per_unit]`"
                                 x-model.number="it.selling_price"

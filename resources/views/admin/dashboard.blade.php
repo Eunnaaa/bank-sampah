@@ -92,12 +92,12 @@
             <form action="{{ route('admin.schedule.update') }}" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) auto; gap: 12px; align-items: flex-end;">
                 @csrf
                 <div>
-                    <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Pola Jadwal Rutin</label>
-                    <input type="text" name="collection_schedule" value="{{ $tenant?->collection_schedule }}" placeholder="Contoh: Setiap Minggu ke-2 & ke-4" class="calc-input" style="height: 40px; font-size: 13px;">
+                    <label for="schedule-collection-schedule" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Pola Jadwal Rutin</label>
+                    <input id="schedule-collection-schedule" type="text" name="collection_schedule" value="{{ $tenant?->collection_schedule }}" placeholder="Contoh: Setiap Minggu ke-2 & ke-4" class="calc-input" style="height: 40px; font-size: 13px;">
                 </div>
                 <div>
-                    <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Tanggal Buka Berikutnya</label>
-                    <input type="date" name="next_collection_date" value="{{ $tenant?->next_collection_date?->format('Y-m-d') }}" class="calc-input" style="height: 40px; font-size: 13px;">
+                    <label for="schedule-next-collection-date" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Tanggal Buka Berikutnya</label>
+                    <input id="schedule-next-collection-date" type="date" name="next_collection_date" value="{{ $tenant?->next_collection_date?->format('Y-m-d') }}" class="calc-input" style="height: 40px; font-size: 13px;">
                 </div>
                 <div>
                     <label for="collection-note" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Catatan Posko (maksimal 255 karakter)</label>
@@ -553,11 +553,11 @@
 </div>
 
 <!-- Modal Detail Struk Digital -->
-<div class="overlay modal-overlay" x-show="showReceiptModal" style="display: none;" x-cloak>
+<dialog class="overlay modal-overlay" x-dialog="showReceiptModal" aria-labelledby="receipt-modal-title">
     <div class="modal-card" style="max-width: 500px;" @click.away="showReceiptModal = false">
         <div class="modal-head">
-            <h3>Struk Bukti Setoran</h3>
-            <button type="button" class="modal-close" @click="showReceiptModal = false">&times;</button>
+            <h3 id="receipt-modal-title">Struk Bukti Setoran</h3>
+            <button type="button" class="modal-close" aria-label="Tutup" @click="showReceiptModal = false">&times;</button>
         </div>
         <div style="padding: 12px 0;">
             <div x-show="isLoadingReceipt" style="text-align: center; padding: 20px; color: #64748b;">
@@ -613,6 +613,6 @@
             </a>
         </div>
     </div>
-</div>
+</dialog>
 </div>
 @endsection

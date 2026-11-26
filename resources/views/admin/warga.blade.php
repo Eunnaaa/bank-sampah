@@ -237,47 +237,47 @@
     </div>
 
     <!-- Modal Pendaftaran Nasabah Baru -->
-    <div class="overlay modal-overlay" x-show="showAddModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showAddModal" aria-labelledby="add-modal-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>Daftarkan Nasabah Baru</h3>
-                <button type="button" class="modal-close" @click="showAddModal = false">&times;</button>
+                <h3 id="add-modal-title">Daftarkan Nasabah Baru</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showAddModal = false">&times;</button>
             </div>
             <form action="{{ route('admin.residents.store') }}" method="POST">
                 @csrf
                 <div class="form-group">
-                    <label>Nama Lengkap Kepala Keluarga / Warga</label>
-                    <input type="text" name="full_name" class="calc-input" placeholder="Contoh: Pak Budi Santoso" required>
+                    <label for="add-modal-full-name">Nama Lengkap Kepala Keluarga / Warga</label>
+                    <input autofocus id="add-modal-full-name" type="text" name="full_name" class="calc-input" placeholder="Contoh: Pak Budi Santoso" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Nomor WhatsApp Aktif</label>
-                    <input type="tel" name="phone_number" class="calc-input" placeholder="08123456789" required>
+                    <label for="add-modal-phone-number">Nomor WhatsApp Aktif</label>
+                    <input id="add-modal-phone-number" type="tel" name="phone_number" class="calc-input" placeholder="08123456789" required>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
                     <div class="form-group">
-                        <label>RT</label>
-                        <input type="text" name="rt" value="{{ auth()->user()->rt }}" class="calc-input" required>
+                        <label for="add-modal-rt">RT</label>
+                        <input id="add-modal-rt" type="text" name="rt" value="{{ auth()->user()->rt }}" class="calc-input" required>
                     </div>
                     <div class="form-group">
-                        <label>RW</label>
-                        <input type="text" name="rw" value="{{ auth()->user()->rw }}" class="calc-input" required>
+                        <label for="add-modal-rw">RW</label>
+                        <input id="add-modal-rw" type="text" name="rw" value="{{ auth()->user()->rw }}" class="calc-input" required>
                     </div>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Nomor Rumah / Blok</label>
-                    <input type="text" name="house_number" class="calc-input" placeholder="Contoh: Blok B No. 12" required>
+                    <label for="add-modal-house-number">Nomor Rumah / Blok</label>
+                    <input id="add-modal-house-number" type="text" name="house_number" class="calc-input" placeholder="Contoh: Blok B No. 12" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Jenis Tabungan / Alokasi Saldo</label>
-                    <select name="savings_type" class="calc-select" style="height: 44px; width: 100%;">
+                    <label for="add-modal-savings-type">Jenis Tabungan / Alokasi Saldo</label>
+                    <select id="add-modal-savings-type" name="savings_type" class="calc-select" style="height: 44px; width: 100%;">
                         <option value="regular">Tabungan Reguler (Bebas Ditarik)</option>
                         <option value="eid">Tabungan Hari Raya (Lebaran)</option>
                         <option value="charity">Minat Sedekah Sampah (saldo warga)</option>
                     </select>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>PIN Awal 4-Digit (Opsional)</label>
-                    <input type="password" name="pin" maxlength="4" class="calc-input" placeholder="Dapat diisi nanti oleh warga">
+                    <label for="add-modal-pin">PIN Awal 4-Digit (Opsional)</label>
+                    <input id="add-modal-pin" type="password" name="pin" maxlength="4" class="calc-input" placeholder="Dapat diisi nanti oleh warga">
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showAddModal = false">Batal</button>
@@ -285,43 +285,43 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Edit Nasabah -->
-    <div class="overlay modal-overlay" x-show="showEditModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showEditModal" aria-labelledby="edit-modal-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>Edit Data Nasabah</h3>
-                <button type="button" class="modal-close" @click="showEditModal = false">&times;</button>
+                <h3 id="edit-modal-title">Edit Data Nasabah</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showEditModal = false">&times;</button>
             </div>
             <form :action="`/admin/warga/${editForm.id}`" method="POST">
                 @csrf
                 @method('PUT')
                 <div class="form-group">
-                    <label>Nama Lengkap</label>
-                    <input type="text" name="full_name" class="calc-input" x-model="editForm.full_name" required>
+                    <label for="edit-modal-full-name">Nama Lengkap</label>
+                    <input autofocus id="edit-modal-full-name" type="text" name="full_name" class="calc-input" x-model="editForm.full_name" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Nomor WhatsApp</label>
-                    <input type="tel" name="phone_number" class="calc-input" x-model="editForm.phone_number" required>
+                    <label for="edit-modal-phone-number">Nomor WhatsApp</label>
+                    <input id="edit-modal-phone-number" type="tel" name="phone_number" class="calc-input" x-model="editForm.phone_number" required>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
                     <div class="form-group">
-                        <label>RT</label>
-                        <input type="text" name="rt" class="calc-input" x-model="editForm.rt" required>
+                        <label for="edit-modal-rt">RT</label>
+                        <input id="edit-modal-rt" type="text" name="rt" class="calc-input" x-model="editForm.rt" required>
                     </div>
                     <div class="form-group">
-                        <label>RW</label>
-                        <input type="text" name="rw" class="calc-input" x-model="editForm.rw" required>
+                        <label for="edit-modal-rw">RW</label>
+                        <input id="edit-modal-rw" type="text" name="rw" class="calc-input" x-model="editForm.rw" required>
                     </div>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Nomor Rumah / Blok</label>
-                    <input type="text" name="house_number" class="calc-input" x-model="editForm.house_number" required>
+                    <label for="edit-modal-house-number">Nomor Rumah / Blok</label>
+                    <input id="edit-modal-house-number" type="text" name="house_number" class="calc-input" x-model="editForm.house_number" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Jenis Tabungan / Alokasi Saldo</label>
-                    <select name="savings_type" class="calc-select" style="height: 44px; width: 100%;" x-model="editForm.savings_type">
+                    <label for="edit-modal-savings-type">Jenis Tabungan / Alokasi Saldo</label>
+                    <select id="edit-modal-savings-type" name="savings_type" class="calc-select" style="height: 44px; width: 100%;" x-model="editForm.savings_type">
                         <option value="regular">Tabungan Reguler (Bebas Ditarik)</option>
                         <option value="eid">Tabungan Hari Raya (Lebaran)</option>
                         <option value="charity">Minat Sedekah Sampah (saldo warga)</option>
@@ -333,14 +333,14 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Reset PIN -->
-    <div class="overlay modal-overlay" x-show="showResetPinModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showResetPinModal" aria-labelledby="reset-pin-modal-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>Atur Ulang PIN Nasabah</h3>
-                <button type="button" class="modal-close" @click="showResetPinModal = false">&times;</button>
+                <h3 id="reset-pin-modal-title">Atur Ulang PIN Nasabah</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showResetPinModal = false">&times;</button>
             </div>
             <form :action="`/admin/warga/${resetPinForm.id}/reset-pin`" method="POST">
                 @csrf
@@ -351,8 +351,8 @@
                     Bila field PIN Baru dikosongkan, nasabah dapat melakukan aktivasi mandiri kembali menggunakan kode undangan sekali pakai dari pengurus.
                 </p>
                 <div class="form-group">
-                    <label>PIN Baru 4 Digit (Opsional)</label>
-                    <input type="text" name="new_pin" maxlength="4" placeholder="Contoh: 1234 atau biarkan kosong" class="calc-input" x-model="resetPinForm.new_pin">
+                    <label for="reset-pin-modal-new-pin">PIN Baru 4 Digit (Opsional)</label>
+                    <input autofocus id="reset-pin-modal-new-pin" type="text" name="new_pin" maxlength="4" placeholder="Contoh: 1234 atau biarkan kosong" class="calc-input" x-model="resetPinForm.new_pin">
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showResetPinModal = false">Batal</button>
@@ -360,14 +360,14 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Pencairan Saldo -->
-    <div class="overlay modal-overlay" x-show="showWithdrawModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showWithdrawModal" aria-labelledby="withdraw-modal-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h3>Pencairan Saldo Tabungan Warga</h3>
-                <button type="button" class="modal-close" @click="showWithdrawModal = false">&times;</button>
+                <h3 id="withdraw-modal-title">Pencairan Saldo Tabungan Warga</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showWithdrawModal = false">&times;</button>
             </div>
             <form action="{{ route('admin.residents.withdraw') }}" method="POST" @submit="if (withdrawSubmitting) { $event.preventDefault(); } else { withdrawSubmitting = true; }">
                 @csrf
@@ -378,8 +378,8 @@
                     <strong>Saldo Saat Ini:</strong> <span style="font-weight: 700; color: #1b5e20;" x-text="'Rp ' + Number(selectedResident?.balance || 0).toLocaleString('id-ID')"></span>
                 </div>
                 <div class="form-group">
-                    <label>Nominal Pencairan (Rp)</label>
-                    <input
+                    <label for="withdraw-modal-amount">Nominal Pencairan (Rp)</label>
+                    <input autofocus id="withdraw-modal-amount"
                         type="number"
                         name="amount"
                         min="1"
@@ -400,8 +400,8 @@
                     <input id="withdrawal-password" type="password" name="admin_password" class="calc-input" autocomplete="current-password" required>
                 </div>
                 <div class="form-group" style="margin-top: 10px;">
-                    <label>Catatan Penarikan</label>
-                    <input type="text" name="notes" class="calc-input" placeholder="Pencairan tabungan rutin">
+                    <label for="withdraw-modal-notes">Catatan Penarikan</label>
+                    <input id="withdraw-modal-notes" type="text" name="notes" class="calc-input" placeholder="Pencairan tabungan rutin">
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showWithdrawModal = false">Batal</button>
@@ -409,14 +409,14 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     <!-- Modal Buku Mutasi / Riwayat Nasabah -->
-    <div class="overlay modal-overlay" x-show="showHistoryModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showHistoryModal" aria-labelledby="history-modal-title">
         <div class="modal-card" style="max-width: 650px;">
             <div class="modal-head">
-                <h3>Buku Mutasi Transaksi Nasabah</h3>
-                <button type="button" class="modal-close" @click="showHistoryModal = false">&times;</button>
+                <h3 id="history-modal-title">Buku Mutasi Transaksi Nasabah</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showHistoryModal = false">&times;</button>
             </div>
             <div style="padding: 10px 0;">
                 <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
@@ -471,6 +471,6 @@
                 <button type="button" class="secondary-button" @click="showHistoryModal = false">Tutup</button>
             </div>
         </div>
-    </div>
+    </dialog>
 </div>
 @endsection

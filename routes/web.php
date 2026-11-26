@@ -8,6 +8,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\OfficerController;
 use App\Http\Controllers\OfftakerSaleController;
+use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ResidentAuthController;
@@ -123,6 +124,10 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
     Route::get('/laporan', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/laporan/export-csv', [ReportController::class, 'exportCsv'])->name('reports.export-csv');
     Route::get('/laporan/export-ledger', [ReportController::class, 'exportLedger'])->name('reports.export-ledger');
+    Route::get('/laporan/export-pdf', [ReportController::class, 'exportPdf'])->name('reports.export-pdf');
+    Route::get('/laporan/export-ledger-pdf', [ReportController::class, 'exportLedgerPdf'])->name('reports.export-ledger-pdf');
     Route::get('/audit-log', [ReportController::class, 'auditLog'])->name('audit-log.index');
     Route::get('/bantuan', [HelpController::class, 'index'])->name('help.index');
+    Route::get('/akun/kata-sandi', [PasswordController::class, 'edit'])->name('password.edit');
+    Route::put('/akun/kata-sandi', [PasswordController::class, 'update'])->name('password.update')->middleware('throttle:credentials');
 });

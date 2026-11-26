@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\ActivateResidentAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Services\PinLockout;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +16,10 @@ use Illuminate\View\View;
 
 class AuthController extends Controller
 {
+    public const FAILED_LOGIN_MESSAGE = 'Nomor WhatsApp atau PIN/kata sandi tidak sesuai. PIN yang salah berulang kali akan mengunci akun sementara. Hubungi pengurus RT jika belum terdaftar atau lupa PIN.';
+
+    public function __construct(private PinLockout $pinLockout) {}
+
     public function showLogin(Request $request): View|RedirectResponse
     {
         // Jika sudah login sebagai RT atau Petugas
@@ -64,16 +69,16 @@ class AuthController extends Controller
         $user = Profile::whereIn('phone_number', $variations)->first();
 
         if (! $user) {
-            return back()->with('error', 'Nomor WhatsApp belum terdaftar di sistem. Hubungi pengurus RT untuk mendapatkan undangan pendaftaran.')->withInput($request->only('phone', 'phone_number'));
+            return $this->failedLogin($request);
         }
 
         // Skenario 1: Akun Pengurus RT (admin) atau Petugas Lapangan (officer)
         if (in_array($user->role, ['admin', 'officer'])) {
             if (! $user->password_hash || ! Hash::check($secret, $user->password_hash)) {
-                return back()->with('error', 'Kata sandi pengurus / petugas tidak sesuai.')->withInput($request->only('phone', 'phone_number'));
+                return $this->failedLogin($request);
             }
 
-            if (app()->isProduction() && in_array($secret, ['admin123456', 'petugas123456'], true)) {
+            if (app()->isProduction() && in_array($secret, Profile::DEMO_PASSWORDS, true)) {
                 return back()->with('error', 'Akun demo tidak dapat digunakan di produksi. Hubungi pengurus untuk mengganti kata sandi.');
             }
 
@@ -110,17 +115,15 @@ class AuthController extends Controller
                     'activationRequired' => true,
                     'phone' => $user->phone_number,
                     'pin' => $secret,
-                    'resident' => $user,
                     'message' => 'Akun nasabah warga ditemukan. Masukkan kode undangan sekali pakai dari pengurus RT untuk mengunci PIN perdana.',
                 ]);
             }
 
             // Periksa PIN atau Password nasabah
-            $isValidPin = Hash::check($secret, $user->pin_hash);
             $isValidPassword = $user->password_hash && Hash::check($secret, $user->password_hash);
 
-            if (! $isValidPin && ! $isValidPassword) {
-                return back()->with('error', 'PIN keamanan nasabah salah. Hubungi pengurus RT jika Anda lupa PIN.')->withInput($request->only('phone', 'phone_number'));
+            if (! $isValidPassword && ! $this->pinLockout->verify($user, $secret)) {
+                return $this->failedLogin($request);
             }
 
             AuditLog::create([
@@ -183,6 +186,11 @@ class AuthController extends Controller
         $this->loginResident($request, $resident);
 
         return redirect()->route('warga.dashboard')->with('success', 'PIN keamanan berhasil diaktifkan.');
+    }
+
+    private function failedLogin(Request $request): RedirectResponse
+    {
+        return back()->with('error', self::FAILED_LOGIN_MESSAGE)->withInput($request->only('phone', 'phone_number'));
     }
 
     private function loginResident(Request $request, Profile $resident): void

@@ -1,31 +1,7 @@
 @extends('layouts.admin')
 
 @section('admin_content')
-<div class="reports-page" x-data="{
-    showReceiptModal: false,
-    receiptData: null,
-    isLoadingReceipt: false,
-
-    async viewReceipt(txId) {
-        this.isLoadingReceipt = true;
-        this.showReceiptModal = true;
-        try {
-            const resp = await fetch(`/admin/transaksi/${txId}`);
-            const json = await resp.json();
-            if (json.success) {
-                this.receiptData = json.data;
-            }
-        } catch (e) {
-            console.error('Gagal mengambil data struk transaksi', e);
-        } finally {
-            this.isLoadingReceipt = false;
-        }
-    },
-
-    get waUrl() {
-        return this.receiptData?.whatsappUrl || '#';
-    }
-}">
+<div class="reports-page" x-data="reportsManager()">
     <div class="page-header">
         <div>
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
@@ -37,10 +13,14 @@
             <p>Unduh data rekapitulasi komoditas dan buku besar mutasi transaksi kas untuk transparansi audit RT/RW.</p>
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <a href="{{ route('admin.reports.export-csv', request()->only('period', 'type')) }}" class="csv-button" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
+            <a href="{{ route('admin.reports.export-csv', ['period' => $period, 'type' => $type]) }}"
+               class="csv-button"
+               style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
                 <x-icon name="download" size="14" /> Unduh Rekap Komoditas (CSV)
             </a>
-            <a href="{{ route('admin.reports.export-ledger', request()->only('period', 'type')) }}" class="primary-button" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
+            <a href="{{ route('admin.reports.export-ledger', ['period' => $period, 'type' => $type]) }}"
+               class="primary-button"
+               style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
                 <x-icon name="bar-chart" size="14" /> Unduh Buku Besar Kas (CSV)
             </a>
         </div>
@@ -75,7 +55,15 @@
 
     <!-- Tabel Rekap Per Komoditas -->
     <div class="table-card" style="background: #fff; border-radius: 12px; border: 1px solid var(--border-color); overflow-x: auto; margin-top: 24px;">
-        <h3 style="padding: 16px; margin: 0; border-bottom: 1px solid var(--border-color);">Rekapitulasi Volume Per Komoditas</h3>
+        <div style="padding: 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3 style="margin: 0;">Rekapitulasi Volume Per Komoditas</h3>
+            <a href="{{ route('admin.reports.export-pdf', ['period' => $period, 'type' => $type]) }}"
+               class="btn-outline-small"
+               style="padding: 4px 10px; font-size: 0.8rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;"
+               title="Unduh rekapitulasi komoditas format PDF">
+                <x-icon name="file-text" size="13" /> Unduh PDF
+            </a>
+        </div>
         <table class="admin-table" style="width: 100%; border-collapse: collapse; min-width: 650px;">
             <thead>
                 <tr style="background: #f8faf8; border-bottom: 1px solid var(--border-color); text-align: left;">
@@ -105,7 +93,13 @@
                 <h3 style="margin: 0;">Buku Besar Mutasi Kas Transaksi</h3>
                 <small style="color: #64748b;">Rincian transaksi masuk &amp; keluar untuk periode terpilih</small>
             </div>
-            <div style="display: flex; gap: 8px;">
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <a href="{{ route('admin.reports.export-ledger-pdf', ['period' => $period, 'type' => $type]) }}"
+                   class="btn-outline-small"
+                   style="padding: 4px 10px; font-size: 0.8rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;"
+                   title="Unduh buku besar kas format PDF">
+                    <x-icon name="file-text" size="13" /> Unduh PDF
+                </a>
                 <a href="{{ route('admin.reports.index', ['period' => $period]) }}" class="btn-outline-small {{ !request('type') ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Semua Jenis</a>
                 <a href="{{ route('admin.reports.index', ['period' => $period, 'type' => 'deposit']) }}" class="btn-outline-small {{ request('type') === 'deposit' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Setoran Sahaja</a>
                 <a href="{{ route('admin.reports.index', ['period' => $period, 'type' => 'withdrawal']) }}" class="btn-outline-small {{ request('type') === 'withdrawal' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Pencairan Sahaja</a>
@@ -190,11 +184,11 @@
     </div>
 
     <!-- Modal Detail Struk Digital & Kirim WhatsApp -->
-    <div class="overlay modal-overlay" x-show="showReceiptModal" style="display: none;" x-cloak>
+    <dialog class="overlay modal-overlay" x-dialog="showReceiptModal" aria-labelledby="receipt-modal-title">
         <div class="modal-card" style="max-width: 500px;">
             <div class="modal-head">
-                <h3>Struk Bukti Transaksi</h3>
-                <button type="button" class="modal-close" @click="showReceiptModal = false">&times;</button>
+                <h3 id="receipt-modal-title">Struk Bukti Transaksi</h3>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="showReceiptModal = false">&times;</button>
             </div>
             <div style="padding: 12px 0;">
                 <div x-show="isLoadingReceipt" style="text-align: center; padding: 20px; color: #64748b;">
@@ -250,6 +244,45 @@
                 </a>
             </div>
         </div>
-    </div>
+    </dialog>
 </div>
+
+<script>
+(function() {
+    function setupReportsManager() {
+        if (!window.Alpine) return;
+        Alpine.data('reportsManager', () => ({
+            showReceiptModal: false,
+            receiptData: null,
+            isLoadingReceipt: false,
+
+            async viewReceipt(txId) {
+                this.isLoadingReceipt = true;
+                this.showReceiptModal = true;
+                try {
+                    const resp = await fetch('/admin/transaksi/' + txId);
+                    const json = await resp.json();
+                    if (json.success) {
+                        this.receiptData = json.data;
+                    }
+                } catch (e) {
+                    console.error('Gagal mengambil data struk transaksi', e);
+                } finally {
+                    this.isLoadingReceipt = false;
+                }
+            },
+
+            get waUrl() {
+                return this.receiptData?.whatsappUrl || '#';
+            }
+        }));
+    }
+
+    if (window.Alpine) {
+        setupReportsManager();
+    } else {
+        document.addEventListener('alpine:init', setupReportsManager);
+    }
+})();
+</script>
 @endsection

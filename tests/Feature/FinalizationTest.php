@@ -245,6 +245,7 @@ class FinalizationTest extends TestCase
     #[TestWith(['@SUM(1)'])]
     #[TestWith(["\t=1+1"])]
     #[TestWith(['  =1+1'])]
+    #[TestWith(['=1+1\\",=2+2'])]
     public function test_exported_text_is_not_interpreted_as_a_formula(string $text): void
     {
         $admin = Profile::where('role', 'admin')->firstOrFail();

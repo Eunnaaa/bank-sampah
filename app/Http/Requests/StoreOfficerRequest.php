@@ -37,9 +37,19 @@ class StoreOfficerRequest extends FormRequest
     {
         return [
             'full_name' => 'required|string|max:255',
-            'phone_number' => 'required|string|unique:profiles,phone_number',
+            'phone_number' => ['required', 'string', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number'],
             'house_number' => 'required|string|max:50',
-            'password' => 'required|string|min:6',
+            'rt' => 'nullable|string|max:10',
+            'rw' => 'nullable|string|max:10',
+            'password' => 'required|string|min:8|max:72',
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['phone_number.regex' => Profile::PHONE_PATTERN_MESSAGE];
     }
 }
