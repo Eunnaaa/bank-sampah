@@ -57,10 +57,10 @@
                         @php
                             $badgeColor = match($log->action) {
                                 'STAFF_LOGIN' => '#0284c7',
-                                'RECORD_DEPOSIT' => '#16a34a',
-                                'RECORD_WITHDRAWAL' => '#dc2626',
-                                'CREATE_RESIDENT', 'CREATE_CATEGORY' => '#8b5cf6',
-                                'UPDATE_PRICE', 'UPDATE_RESIDENT', 'UPDATE_CATEGORY' => '#ea580c',
+                                'RECORD_DEPOSIT', 'APPROVE_DEPOSIT_REQUEST' => '#16a34a',
+                                'RECORD_WITHDRAWAL', 'RESIDENT_DEACTIVATED', 'REJECT_RESIDENT_REGISTRATION', 'REJECT_DEPOSIT_REQUEST' => '#dc2626',
+                                'CREATE_RESIDENT', 'CREATE_CATEGORY', 'RESIDENT_SELF_REGISTERED', 'APPROVE_RESIDENT_REGISTRATION', 'RESIDENT_SUBMIT_DEPOSIT_REQUEST' => '#8b5cf6',
+                                'UPDATE_PRICE', 'UPDATE_RESIDENT', 'RESIDENT_UPDATE_PROFILE', 'UPDATE_CATEGORY' => '#ea580c',
                                 default => '#475569'
                             };
                         @endphp

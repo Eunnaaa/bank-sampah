@@ -23,6 +23,7 @@ class StaffAuthMiddleware
         }
 
         $user = Auth::user();
+        abort_if($user->isDeactivated(), 403, 'Akun staf sudah nonaktif.');
 
         if ($user->role === 'resident') {
             if ($request->expectsJson()) {

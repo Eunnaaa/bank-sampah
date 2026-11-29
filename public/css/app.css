@@ -5164,3 +5164,18 @@ dialog.modal-overlay::backdrop {
   overscroll-behavior: contain;
   background: transparent;
 }
+
+/* Navigasi halaman (paginasi) */
+.app-pagination { display: flex; width: 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.app-pagination-summary { margin: 0; color: #5b6b63; font-size: 13px; }
+.app-pagination-summary strong { color: var(--ink); font-weight: 700; }
+.app-pagination-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.app-page-link { display: inline-flex; min-width: 40px; height: 40px; align-items: center; justify-content: center; padding: 0 12px; color: #42534b; background: white; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none; transition: .2s ease; }
+a.app-page-link:hover { border-color: #cbd4ce; background: #fbfcfb; }
+a.app-page-link:focus-visible { outline: 3px solid rgba(77, 150, 113, .3); outline-offset: 2px; }
+.app-page-link.is-current { color: white; background: var(--forest); border-color: var(--forest); }
+.app-page-link.is-disabled { color: #a3ada7; background: #f7f9f7; cursor: not-allowed; }
+@media (max-width: 620px) {
+  .app-page-number { display: none; }
+  .app-pagination-links { width: 100%; justify-content: space-between; }
+}

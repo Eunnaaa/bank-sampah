@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Profile;
 use App\Models\Tenant;
+use App\Models\Transaction;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
 class InstallationTest extends TestCase
@@ -73,5 +76,76 @@ class InstallationTest extends TestCase
 
         $this->assertDatabaseMissing('tenants', ['code' => 'rt-baru']);
         $this->assertSame($previousAdmins, Profile::where('role', 'admin')->count());
+    }
+
+    public function test_initialization_accepts_an_eight_character_password_like_the_staff_forms(): void
+    {
+        config(['app.public_tenant_code' => 'rt-delapan']);
+
+        $this->initializeWithPassword('sandi-78')->assertSuccessful();
+
+        $admin = Tenant::where('code', 'rt-delapan')->sole()->profiles()->sole();
+        $this->assertTrue(Hash::check('sandi-78', $admin->password_hash));
+    }
+
+    public function test_initialization_refuses_a_seven_character_password(): void
+    {
+        config(['app.public_tenant_code' => 'rt-delapan']);
+
+        $this->initializeWithPassword('sandi-7')
+            ->expectsOutput('Kata sandi minimal 8 karakter.')
+            ->assertFailed();
+
+        $this->assertDatabaseMissing('tenants', ['code' => 'rt-delapan']);
+    }
+
+    public function test_operator_issues_a_withdrawal_key_without_storing_the_plain_key(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $question = "Sudah memverifikasi identitas {$resident->full_name} secara langsung, terpisah dari pengurus yang memproses pencairan?";
+
+        $this->artisan('bank-sampah:issue-withdrawal-key', ['resident' => $resident->id])
+            ->expectsConfirmation($question, 'no')->assertFailed();
+        $this->assertNull($resident->fresh()->withdrawal_key_hash);
+
+        Str::createRandomStringsUsing(fn (): string => self::WITHDRAWAL_KEY);
+        try {
+            $this->artisan('bank-sampah:issue-withdrawal-key', ['resident' => $resident->id])
+                ->expectsConfirmation($question, 'yes')->expectsOutput(self::WITHDRAWAL_KEY)->assertSuccessful()->run();
+        } finally {
+            Str::createRandomStringsNormally();
+        }
+
+        $this->assertTrue(Hash::check(self::WITHDRAWAL_KEY, $resident->fresh()->withdrawal_key_hash));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'ISSUE_WITHDRAWAL_KEY', 'target_id' => $resident->id]);
+    }
+
+    public function test_upgrade_revokes_legacy_approval_without_deleting_an_existing_payout(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $payout = $resident->transactions()->create([
+            'type' => 'withdrawal', 'total_amount' => 1000, 'payout_status' => Transaction::PAYOUT_PENDING,
+        ]);
+        $migration = require database_path('migrations/2026_11_29_125137_secure_withdrawal_approvals.php');
+        $migration->down();
+        DB::table('profiles')->where('id', $resident->id)->update(['withdrawal_approval' => '{"amount":2000}']);
+
+        $migration->up();
+
+        $this->assertNull($resident->fresh()->withdrawal_approval);
+        $this->assertSame(Transaction::PAYOUT_PENDING, $payout->fresh()->payout_status);
+    }
+
+    private function initializeWithPassword(string $password): PendingCommand
+    {
+        return $this->artisan('bank-sampah:init')
+            ->expectsQuestion('Nama bank sampah', 'Bank Sampah RT 18')
+            ->expectsQuestion('Nomor RT', '18')
+            ->expectsQuestion('Nomor RW', '04')
+            ->expectsQuestion('Nama lengkap pengurus', 'Pengurus RT 18')
+            ->expectsQuestion('Nomor WhatsApp pengurus', '081234567871')
+            ->expectsQuestion('Nomor rumah atau blok pengurus', 'B3')
+            ->expectsQuestion('Kata sandi pengurus', $password)
+            ->expectsQuestion('Ulangi kata sandi pengurus', $password);
     }
 }

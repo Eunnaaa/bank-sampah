@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Tenant;
 use Illuminate\Console\Command;
@@ -7,7 +8,9 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 Artisan::command('inspire', function () {
@@ -63,7 +66,7 @@ Artisan::command('bank-sampah:init', function (): int {
         'full_name' => ['required', 'string', 'max:255'],
         'phone_number' => ['required', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number'],
         'house_number' => ['required', 'string', 'max:50'],
-        'password' => ['required', 'string', 'min:12', 'confirmed', 'regex:/\A[^\x00]{12,72}\z/', Rule::notIn(Profile::DEMO_PASSWORDS)],
+        'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/\A[^\x00]{8,72}\z/', Rule::notIn(Profile::DEMO_PASSWORDS)],
     ]);
 
     if ($validator->fails()) {
@@ -108,3 +111,44 @@ Artisan::command('bank-sampah:init', function (): int {
 
     return Command::SUCCESS;
 })->purpose('Siapkan pengurus pertama untuk bank sampah yang dikonfigurasi');
+
+Artisan::command('bank-sampah:issue-withdrawal-key {resident}', function (): int {
+    if (! $this->input->isInteractive() || ! Str::isUuid($id = $this->argument('resident'))) {
+        $this->error('Jalankan secara interaktif dengan ID nasabah yang valid.');
+
+        return Command::FAILURE;
+    }
+
+    $resident = Profile::where('role', 'resident')->active()->whereNotNull('tenant_id')->findOrFail($id);
+    if (! $this->confirm("Sudah memverifikasi identitas {$resident->full_name} secara langsung, terpisah dari pengurus yang memproses pencairan?")) {
+        return Command::FAILURE;
+    }
+
+    $key = Str::random(32);
+    DB::transaction(function () use ($resident, $key): void {
+        $resident = Profile::where('role', 'resident')->active()->lockForUpdate()->findOrFail($resident->id);
+        $resident->forceFill(['withdrawal_key_hash' => Hash::make($key)])->save();
+
+        AuditLog::create([
+            'actor_id' => 'system:console',
+            'actor_name' => 'Operator terminal',
+            'tenant_id' => $resident->tenant_id,
+            'action' => 'ISSUE_WITHDRAWAL_KEY',
+            'target_type' => 'profile',
+            'target_id' => $resident->id,
+            'details' => 'Kunci pencairan diterbitkan setelah verifikasi identitas.',
+        ]);
+    });
+
+    $this->line('Serahkan kunci ini langsung kepada nasabah. Kunci hanya ditampilkan sekali.');
+    $this->line($key);
+
+    return Command::SUCCESS;
+})->purpose('Terbitkan kunci pencairan warga setelah verifikasi identitas');
+
+Artisan::command('bank-sampah:prune-withdrawal-approvals', function (): void {
+    Profile::where('withdrawal_approval_expires_at', '<=', now())
+        ->update(['withdrawal_approval' => null, 'withdrawal_approval_expires_at' => null]);
+})->purpose('Hapus persetujuan pencairan yang kedaluwarsa');
+
+Schedule::command('bank-sampah:prune-withdrawal-approvals')->everyFiveMinutes();

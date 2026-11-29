@@ -97,7 +97,7 @@
                         <span>Khusus Nasabah Warga</span>
                     </span>
                     <h1 class="auth-clean-title">Buka Tabungan Sampah</h1>
-                    <p class="auth-clean-desc">Aktifkan rekening dengan kode undangan dari pengurus RT.</p>
+                    <p class="auth-clean-desc">{{ $invitedResident ? 'Buat PIN untuk mengaktifkan rekening yang sudah didaftarkan pengurus RT.' : 'Isi data diri Anda. Akun bisa dipakai setelah disetujui pengurus RT.' }}</p>
                 </div>
 
                 @if(session('error'))
@@ -118,13 +118,35 @@
                 </div>
                 @endif
 
-                <p class="auth-clean-desc">Pendaftaran melalui undangan pengurus RT. Identitas dan RT mengikuti data yang telah diverifikasi pengurus.</p>
+                @if(! $invitedResident && $token !== '')
+                <div class="alert alert-danger" role="alert" style="margin: 0; width: 100%; padding: 10px 14px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; color: #92400e; font-size: 13px; line-height: 1.5;">
+                    Tautan undangan tidak valid, sudah dipakai, atau kedaluwarsa. Anda tetap bisa mendaftar di bawah ini, atau minta tautan baru ke pengurus RT.
+                </div>
+                @endif
+
                 <div class="auth-field-group">
+                    @if($invitedResident)
+                    <input type="hidden" name="token" value="{{ $token }}">
                     <div class="auth-field">
-                        <label for="reg-token">Kode undangan sekali pakai</label>
-                        <input id="reg-token" name="token" type="text" value="{{ $token }}" autocomplete="off" required maxlength="64">
-                        <small>Belum memiliki kode? Hubungi pengurus RT untuk pendaftaran.</small>
+                        <label for="reg-invited-name">Nama</label>
+                        <input id="reg-invited-name" type="text" value="{{ $invitedResident->full_name }}" readonly aria-describedby="reg-invited-hint">
+                        <small id="reg-invited-hint">{{ $invitedResident->household_code }} · data dari pengurus RT</small>
                     </div>
+                    @else
+                    <div class="auth-field">
+                        <label for="reg-full-name">Nama Lengkap</label>
+                        <input id="reg-full-name" name="full_name" type="text" value="{{ old('full_name') }}" placeholder="Contoh: Siti Aminah" autocomplete="name" required maxlength="255">
+                    </div>
+                    <div class="auth-field">
+                        <label for="reg-phone-number">Nomor WhatsApp</label>
+                        <input id="reg-phone-number" name="phone_number" type="tel" value="{{ old('phone_number') }}" placeholder="Contoh: 081234567890" inputmode="tel" autocomplete="tel" required>
+                    </div>
+                    <div class="auth-field">
+                        <label for="reg-house-number">Nomor Rumah / Blok</label>
+                        <input id="reg-house-number" name="house_number" type="text" value="{{ old('house_number') }}" placeholder="Contoh: Blok B No. 12" autocomplete="address-line1" required maxlength="50">
+                        <small>RT dan RW mengikuti unit bank sampah ini. Pengurus RT akan memeriksa data Anda sebelum akun aktif.</small>
+                    </div>
+                    @endif
                     <div class="auth-field-row">
                         <div class="auth-field">
                             <label for="reg-pin">PIN (4 Digit)</label>
@@ -160,7 +182,7 @@
 
                 <button class="auth-submit-btn" type="submit">
                     <x-icon name="check" size="16" />
-                    <span>Daftar Tabungan Warga</span>
+                    <span>{{ $invitedResident ? 'Aktifkan Akun' : 'Kirim Pendaftaran' }}</span>
                 </button>
 
                 <div class="auth-switch-link">

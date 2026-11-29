@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ReportExportTest extends TestCase
@@ -88,6 +89,23 @@ class ReportExportTest extends TestCase
         $response->assertSee(route('admin.reports.export-pdf', ['period' => 'month', 'type' => null]));
         $response->assertSee(route('admin.reports.export-ledger', ['period' => 'month', 'type' => null]));
         $response->assertSee(route('admin.reports.export-ledger-pdf', ['period' => 'month', 'type' => null]));
+    }
+
+    public function test_large_ledger_offers_csv_without_truncating_the_pdf(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $rows = array_map(fn (): array => [
+            'id' => (string) Str::uuid(), 'resident_id' => $resident->id,
+            'type' => 'deposit', 'total_amount' => 1000, 'created_at' => now(),
+        ], range(1, 1001));
+        Transaction::insert($rows);
+
+        $this->actingAs($this->admin)->get('/admin/laporan/export-ledger-pdf?period=all&type=deposit')
+            ->assertRedirectToRoute('admin.reports.index', ['period' => 'all', 'type' => 'deposit'])
+            ->assertSessionHas('error', 'Buku besar PDF dibatasi hingga 1.000 transaksi. Pilih periode yang lebih pendek atau ekspor buku besar sebagai CSV.');
+
+        $csv = $this->get('/admin/laporan/export-ledger?period=all&type=deposit')->assertOk()->streamedContent();
+        $this->assertCount(1002, $this->csvRows($csv));
     }
 
     public function test_ledger_csv_leaves_a_missing_note_and_officer_empty(): void

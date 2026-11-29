@@ -2,16 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ApproveDepositRequestAction;
 use App\Actions\RecordDepositAction;
 use App\Actions\ReverseDepositAction;
+use App\Http\Requests\ApproveDepositRequestRequest;
 use App\Http\Requests\StoreWeighingRequest;
+use App\Models\AuditLog;
+use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -21,14 +28,32 @@ class WeighingController extends Controller
     {
         $residents = Profile::forTenant(auth()->user()->tenant_id)
             ->where('role', 'resident')
+            ->active()
             ->select('id', 'full_name', 'phone_number', 'rt', 'rw', 'house_number')
             ->orderBy('full_name')
             ->get();
-        $categories = WasteCategory::forTenant(auth()->user()->tenant_id)
-            ->where('is_active', true)
-            ->select('id', 'name', 'unit', 'price_per_unit')
+        $allCategories = WasteCategory::forTenant(auth()->user()->tenant_id)
+            ->select('id', 'name', 'unit', 'price_per_unit', 'is_active')
             ->orderBy('name')
             ->get();
+        $categories = $allCategories->where('is_active', true)->values();
+        $categoriesById = $allCategories->keyBy('id');
+        $pendingRequests = DepositRequest::forTenant(auth()->user()->tenant_id)->pending()
+            ->whereHas('resident', fn (Builder $resident): Builder => $resident->active())
+            ->with('resident:id,full_name,phone_number,house_number,rt,rw')
+            ->oldest()->orderBy('id')->get()
+            ->map(fn (DepositRequest $depositRequest): array => [
+                'id' => $depositRequest->id,
+                'resident_id' => $depositRequest->resident_id,
+                'resident_name' => $depositRequest->resident->full_name,
+                'house_number' => $depositRequest->resident->house_number,
+                'notes' => $depositRequest->notes,
+                'submitted_at' => $depositRequest->created_at->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i'),
+                'items' => collect($depositRequest->items)->map(fn (array $item): array => $item + [
+                    'name' => $categoriesById->get($item['category_id'])?->name ?? 'Komoditas tidak tersedia',
+                    'unit' => $categoriesById->get($item['category_id'])?->unit ?? '',
+                ])->all(),
+            ]);
 
         $residentDefaults = [
             'full_name' => '',
@@ -38,7 +63,7 @@ class WeighingController extends Controller
             'house_number' => '',
         ];
 
-        return view('admin.timbang', compact('residents', 'categories', 'residentDefaults'));
+        return view('admin.timbang', compact('residents', 'categories', 'residentDefaults', 'pendingRequests'));
     }
 
     public function show(string $id)
@@ -79,6 +104,59 @@ class WeighingController extends Controller
                 'message' => $e->getMessage(),
             ], 422);
         }
+    }
+
+    public function approveRequest(ApproveDepositRequestRequest $request, ApproveDepositRequestAction $action, string $id): JsonResponse
+    {
+        $validated = $request->validated();
+
+        try {
+            $result = $action->execute($request->user(), $id, $validated['items'], $validated['notes'] ?? null, $validated['request_id']);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Pengajuan disetujui. Setoran dicatat ke saldo tabungan warga.',
+                'data' => $result,
+            ])->header('X-Next-Request-ID', (string) Str::uuid());
+        } catch (UniqueConstraintViolationException $exception) {
+            return response()->json(['success' => false, 'message' => 'Identitas transaksi sudah digunakan. Muat ulang formulir.'], 409);
+        } catch (ModelNotFoundException|\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e instanceof ModelNotFoundException
+                ? 'Pengajuan atau nasabah tidak ditemukan atau sudah tidak aktif.'
+                : $e->getMessage()], 422);
+        }
+    }
+
+    public function rejectRequest(Request $request, string $id): RedirectResponse
+    {
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:255']], [
+            'reason.required' => 'Tulis alasan penolakan agar warga tahu apa yang perlu diperbaiki.',
+            'reason.max' => 'Alasan penolakan maksimal 255 karakter.',
+        ]);
+
+        return DB::transaction(function () use ($request, $validated, $id): RedirectResponse {
+            $depositRequest = DepositRequest::forTenant($request->user()->tenant_id)->pending()
+                ->with('resident:id,full_name')->lockForUpdate()->findOrFail($id);
+            $depositRequest->update([
+                'status' => DepositRequest::STATUS_REJECTED,
+                'rejection_reason' => $validated['reason'],
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
+
+            AuditLog::create([
+                'actor_id' => $request->user()->id,
+                'tenant_id' => $request->user()->tenant_id,
+                'actor_name' => $request->user()->full_name,
+                'action' => 'REJECT_DEPOSIT_REQUEST',
+                'target_type' => 'deposit_request',
+                'target_id' => $depositRequest->id,
+                'details' => "Menolak pengajuan setoran {$depositRequest->resident?->full_name}. Alasan: {$validated['reason']}",
+                'ip_address' => $request->ip(),
+            ]);
+
+            return back()->with('success', "Pengajuan setoran {$depositRequest->resident?->full_name} ditolak.");
+        });
     }
 
     public function showReversal(Request $request, string $id): View

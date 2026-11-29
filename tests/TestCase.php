@@ -5,12 +5,20 @@ namespace Tests;
 use App\Models\Profile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Hash;
 
 abstract class TestCase extends BaseTestCase
 {
     use RefreshDatabase;
 
     protected $seed = true;
+
+    protected const WITHDRAWAL_KEY = 'abcDEF123abcDEF123abcDEF12345678';
+
+    protected function issueWithdrawalKey(Profile $resident): void
+    {
+        $resident->forceFill(['withdrawal_key_hash' => Hash::make(self::WITHDRAWAL_KEY)])->save();
+    }
 
     protected function approveWithdrawal(Profile $resident, int $amount): string
     {

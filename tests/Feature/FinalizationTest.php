@@ -57,15 +57,13 @@ class FinalizationTest extends TestCase
             ->getJson('/api/warga/riwayat')->assertUnauthorized();
     }
 
-    public function test_registration_requires_an_invitation_and_preserves_invited_tenant_and_identity(): void
+    public function test_invitation_registration_preserves_invited_tenant_and_identity(): void
     {
         $tenant = Tenant::create(['code' => 'rt99', 'name' => 'RT 99', 'rt' => '99', 'rw' => '99']);
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['tenant_id' => $tenant->id, 'pin_hash' => null]);
         $token = $resident->issueActivationToken();
 
-        $this->postJson('/daftar', ['pin' => '4567', 'pin_confirmation' => '4567'])
-            ->assertUnprocessable()->assertJsonValidationErrors('token');
         $this->post('/daftar', [
             'token' => $token, 'pin' => '4567', 'pin_confirmation' => '4567',
             'tenant_id' => Tenant::where('code', 'bs-rt05-rw08')->value('id'),

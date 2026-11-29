@@ -28,7 +28,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Model::preventLazyLoading(! $this->app->isProduction());
 
-        Paginator::useBootstrapFive();
+        Paginator::defaultView('pagination::si-bank');
 
         RateLimiter::for('credentials', function (Request $request): array {
             $phone = (string) $request->input('phone', $request->input('phone_number', ''));
@@ -36,7 +36,9 @@ class AppServiceProvider extends ServiceProvider
                 ?? Profile::normalizePhoneNumber($phone);
             if ($request->routeIs('balance.change-pin')) {
                 $account = (string) $request->input('resident_id', '');
-            } elseif ($request->routeIs('admin.password.update') || in_array($request->route()->getActionMethod(), ['changePin', 'authorizeWithdrawal'], true)) {
+            } elseif ($request->route()->getActionMethod() === 'register' && is_string($token = $request->input('token')) && $token !== '') {
+                $account = 'invitation:'.hash('sha256', $token);
+            } elseif ($request->routeIs('admin.password.update') || in_array($request->route()->getActionMethod(), ['changePin', 'authorizeWithdrawal', 'updateProfile', 'deactivate', 'anonymize'], true)) {
                 $account = (string) ($request->user()?->id ?? $request->session()->get('resident_id', ''));
             }
 

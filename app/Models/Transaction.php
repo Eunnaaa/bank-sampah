@@ -181,8 +181,8 @@ class Transaction extends Model
         return [
             'id' => $this->id, 'type' => $this->type,
             'residentName' => $this->resident?->full_name ?? '-',
-            'residentPhone' => $this->resident?->phone_number ?? '',
-            'householdCode' => $this->resident?->household_code ?? '-',
+            'residentPhone' => $this->resident?->anonymized_at ? '' : ($this->resident?->phone_number ?? ''),
+            'householdCode' => $this->resident?->anonymized_at ? '-' : ($this->resident?->household_code ?? '-'),
             'officerName' => $this->officer?->full_name ?? 'Petugas RT',
             'items' => $this->items->map(fn (TransactionItem $item): array => [
                 'name' => $item->category?->name ?? 'Komoditas',

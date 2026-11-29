@@ -80,7 +80,7 @@
                             </div>
                             <div>
                                 <strong style="color: #173f35; font-size: 14px;">{{ $officer->full_name }}</strong>
-                                <span style="display: block; font-size: 11.5px; color: #64748b;">Role: Petugas Lapangan</span>
+                                <span style="display: block; font-size: 11.5px; color: #64748b;">{{ $officer->isDeactivated() ? 'Nonaktif' : 'Petugas Lapangan' }}</span>
                             </div>
                         </div>
                     </td>
@@ -92,7 +92,7 @@
                     </td>
                     <td style="padding: 14px 16px;">
                         <span style="font-weight: 700; color: #173f35;">
-                            {{ $officer->officerTransactions()->count() }} transaksi
+                            {{ $officer->officer_transactions_count }} transaksi
                         </span>
                     </td>
                     <td style="padding: 14px 16px; color: #64748b; font-size: 13px;">
@@ -100,6 +100,7 @@
                     </td>
                     <td style="padding: 14px 20px; text-align: right;">
                         <div style="display: inline-flex; align-items: center; gap: 8px;">
+                            @unless($officer->isDeactivated())
                             <button
                                 @click="selectedOfficer = {{ Js::from(['id' => $officer->id, 'name' => $officer->full_name]) }}; showResetModal = true"
                                 class="secondary-button"
@@ -109,8 +110,13 @@
                                 <x-icon name="lock" size="14" />
                                 <span>Ganti Sandi</span>
                             </button>
+                            <form action="{{ route('admin.officers.deactivate', $officer->id) }}" method="POST" onsubmit="return confirm({{ Js::from('Cabut akses petugas '.$officer->full_name.'?') }});">
+                                @csrf
+                                <button type="submit" class="secondary-button">Nonaktifkan</button>
+                            </form>
+                            @endunless
 
-                            @if(!$officer->officerTransactions()->exists())
+                            @if(!$officer->officer_transactions_count && !$officer->officer_sales_exists)
                             <form action="{{ route('admin.officers.destroy', $officer->id) }}" method="POST" onsubmit="return confirm({{ Js::from('Apakah Anda yakin ingin menghapus akun petugas '.$officer->full_name.'?') }});" style="display: inline;">
                                 @csrf
                                 @method('DELETE')

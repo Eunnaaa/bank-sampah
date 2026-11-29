@@ -92,16 +92,17 @@ class PinLockoutTest extends TestCase
         $this->freezeTime();
         $resident = Profile::where('phone_number', self::RESIDENT_PHONE)->firstOrFail();
         $resident->update(['balance' => 50000]);
+        $this->issueWithdrawalKey($resident);
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
         foreach (range(1, 4) as $attempt) {
-            $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '9999'])
+            $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '9999', 'withdrawal_key' => self::WITHDRAWAL_KEY])
                 ->assertSessionHasErrors(['current_pin' => 'PIN saat ini tidak sesuai.']);
         }
-        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '9999'])
+        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '9999', 'withdrawal_key' => self::WITHDRAWAL_KEY])
             ->assertSessionHasErrors(['current_pin' => 'PIN dikunci sementara karena beberapa kali salah. Coba lagi dalam 15 menit atau hubungi pengurus RT.']);
         $this->waitOutTheRouteThrottle();
 
-        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => self::RESIDENT_PIN])
+        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => self::RESIDENT_PIN, 'withdrawal_key' => self::WITHDRAWAL_KEY])
             ->assertSessionHasErrors(['current_pin' => 'PIN dikunci sementara karena beberapa kali salah. Coba lagi dalam 14 menit atau hubungi pengurus RT.'])
             ->assertSessionMissing('withdrawal_code');
 

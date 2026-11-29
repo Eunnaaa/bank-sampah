@@ -68,7 +68,7 @@ class ResidentApiController extends Controller
         }
 
         $type = (string) $request->input('type');
-        $txQuery = $resident->transactions()->posted()->with(['items.category', 'officer']);
+        $txQuery = $resident->transactions()->posted()->with(['items.category', 'officer:id,full_name']);
 
         if (in_array($type, ['deposit', 'withdrawal'])) {
             $txQuery->where('type', $type);

@@ -57,6 +57,20 @@
         </div>
     </div>
 
+    @if($pendingRegistrationsCount > 0)
+    <div class="alert" role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; padding: 14px 18px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; color: #92400e;">
+        <span>{{ $pendingRegistrationsCount }} pendaftaran warga menunggu persetujuan Anda.</span>
+        <a href="{{ route('admin.residents.index') }}" class="secondary-button">Periksa Pendaftaran</a>
+    </div>
+    @endif
+
+    @if($pendingDepositRequestsCount > 0)
+    <div class="alert" role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; padding: 14px 18px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 12px; color: #166534;">
+        <span>{{ $pendingDepositRequestsCount }} pengajuan setoran warga menunggu ditimbang.</span>
+        <a href="{{ route('admin.weighing.index') }}" class="secondary-button">Buka Portal Timbang</a>
+    </div>
+    @endif
+
     <!-- Banner Jadwal Operasional Posko Timbang RT -->
     <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 16px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.02);" x-data="{ showEditSchedule: @js($errors->hasAny(['collection_schedule', 'next_collection_date', 'collection_note'])) }">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">

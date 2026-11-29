@@ -9,10 +9,14 @@ use App\Models\TransactionItem;
 use App\Models\WasteCategory;
 use App\Services\PdfReportService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class ReportController extends Controller
 {
+    private const LEDGER_PDF_LIMIT = 1000;
+
     public function index(Request $request)
     {
         $query = $this->filteredTransactions($request);
@@ -212,7 +216,7 @@ class ReportController extends Controller
         ]);
     }
 
-    public function exportLedgerPdf(Request $request, PdfReportService $pdfService)
+    public function exportLedgerPdf(Request $request, PdfReportService $pdfService): Response|RedirectResponse
     {
         $user = $request->user();
         $tenant = $user->tenant ?? Tenant::findOrFail($user->tenant_id);
@@ -225,7 +229,14 @@ class ReportController extends Controller
             default => 'Semua Periode',
         };
 
-        $transactions = $query->with(['resident', 'officer', 'items.category'])->orderByPostedAt('asc')->get();
+        $transactionIds = (clone $query)->limit(self::LEDGER_PDF_LIMIT + 1)->pluck('id');
+        if ($transactionIds->count() > self::LEDGER_PDF_LIMIT) {
+            return redirect()->route('admin.reports.index', $request->only('period', 'type'))
+                ->with('error', 'Buku besar PDF dibatasi hingga 1.000 transaksi. Pilih periode yang lebih pendek atau ekspor buku besar sebagai CSV.');
+        }
+
+        $transactions = $query->whereKey($transactionIds)->with(['resident', 'officer', 'items.category'])
+            ->orderByPostedAt('asc')->lazy(50);
 
         $pdfContent = $pdfService->generateLedgerReport(
             $tenant,

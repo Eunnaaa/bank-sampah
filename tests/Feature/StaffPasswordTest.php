@@ -64,6 +64,7 @@ class StaffPasswordTest extends TestCase
     #[TestWith([['password_confirmation' => 'tidak-sama-2026'], 'password', 'Konfirmasi kata sandi baru tidak cocok.'], 'confirmation differs')]
     #[TestWith([['password' => 'admin123456', 'password_confirmation' => 'admin123456'], 'password', 'Kata sandi baru harus berbeda dari kata sandi saat ini.'], 'same as current')]
     #[TestWith([['password' => 'petugas123456', 'password_confirmation' => 'petugas123456'], 'password', 'Kata sandi contoh bawaan tidak boleh dipakai.'], 'demo password')]
+    #[TestWith([['password' => 'sandi-baru-2026 ', 'password_confirmation' => 'sandi-baru-2026 '], 'password', 'Kata sandi tidak boleh diawali atau diakhiri spasi.'], 'edge space')]
     public function test_invalid_input_is_refused_with_a_message_and_keeps_the_old_password(array $payload, string $field, string $message): void
     {
         $admin = Profile::where('role', 'admin')->firstOrFail();
@@ -97,6 +98,28 @@ class StaffPasswordTest extends TestCase
             ->assertSessionHasErrors('new_password');
 
         $this->assertDatabaseMissing('profiles', ['phone_number' => '081366665555']);
+        $this->assertTrue(Hash::check('petugas123456', $officer->fresh()->password_hash));
+    }
+
+    #[TestWith(['sandi-petugas-2026 ', 'Kata sandi tidak boleh diawali atau diakhiri spasi.'], 'edge space')]
+    #[TestWith(['petugas123456', 'Kata sandi contoh bawaan tidak boleh dipakai.'], 'demo password')]
+    public function test_admin_cannot_create_an_officer_with_a_password_that_fails_at_sign_in(string $password, string $message): void
+    {
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->post('/admin/petugas', ['full_name' => 'Petugas Baru', 'phone_number' => '081366665555', 'house_number' => 'Pos 1', 'password' => $password])
+            ->assertSessionHasErrors(['password' => $message]);
+
+        $this->assertDatabaseMissing('profiles', ['phone_number' => '081366665555']);
+    }
+
+    public function test_officer_password_reset_refuses_the_demo_password(): void
+    {
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->post("/admin/petugas/{$officer->id}/reset-password", ['new_password' => 'admin123456'])
+            ->assertSessionHasErrors(['new_password' => 'Kata sandi contoh bawaan tidak boleh dipakai.']);
+
         $this->assertTrue(Hash::check('petugas123456', $officer->fresh()->password_hash));
     }
 

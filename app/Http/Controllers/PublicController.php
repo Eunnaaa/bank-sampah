@@ -42,7 +42,7 @@ class PublicController extends Controller
     public function warga(Request $request)
     {
         $search = $request->query('q');
-        $query = Profile::where('role', 'resident');
+        $query = Profile::where('role', 'resident')->active();
         $tenantId = $request->user()?->tenant_id;
         $query->when($tenantId, fn (Builder $query): Builder => $query->forTenant($tenantId))
             ->when(! $tenantId, fn (Builder $query): Builder => $query->whereRaw('1 = 0'));

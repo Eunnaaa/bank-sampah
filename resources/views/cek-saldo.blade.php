@@ -185,8 +185,8 @@
                         <input id="change-pin-new-pin" type="password" name="new_pin" maxlength="4" class="calc-input" required>
                     </div>
                     <div class="modal-actions" style="margin-top: 20px;">
-                        <button type="button" class="btn-secondary" @click="showChangePin = false">Batal</button>
-                        <button type="submit" class="btn-primary">Simpan PIN Baru</button>
+                        <button type="button" class="secondary-button" @click="showChangePin = false">Batal</button>
+                        <button type="submit" class="primary-button">Simpan PIN Baru</button>
                     </div>
                 </form>
             </div>

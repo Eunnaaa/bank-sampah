@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ActivateResidentAction;
+use App\Actions\RegisterResidentAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Services\PinLockout;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +18,10 @@ use Illuminate\View\View;
 
 class AuthController extends Controller
 {
+    public const AWAITING_APPROVAL_MESSAGE = 'Pendaftaran Anda masih menunggu persetujuan pengurus RT. Silakan masuk lagi setelah disetujui.';
+
+    public const PHONE_TAKEN_MESSAGE = 'Nomor WhatsApp sudah terdaftar. Masuk dengan nomor ini, atau gunakan tautan undangan dari pengurus RT.';
+
     public const FAILED_LOGIN_MESSAGE = 'Nomor WhatsApp atau PIN/kata sandi tidak sesuai. PIN yang salah berulang kali akan mengunci akun sementara. Hubungi pengurus RT jika belum terdaftar atau lupa PIN.';
 
     public function __construct(private PinLockout $pinLockout) {}
@@ -37,6 +43,7 @@ class AuthController extends Controller
         if ($request->session()->has('resident_id')) {
             $resident = Profile::where('id', $request->session()->get('resident_id'))
                 ->where('role', 'resident')
+                ->active()
                 ->first();
 
             if ($resident) {
@@ -74,7 +81,7 @@ class AuthController extends Controller
 
         // Skenario 1: Akun Pengurus RT (admin) atau Petugas Lapangan (officer)
         if (in_array($user->role, ['admin', 'officer'])) {
-            if (! $user->password_hash || ! Hash::check($secret, $user->password_hash)) {
+            if ($user->isDeactivated() || ! $user->password_hash || ! Hash::check($secret, $user->password_hash)) {
                 return $this->failedLogin($request);
             }
 
@@ -105,6 +112,18 @@ class AuthController extends Controller
 
         // Skenario 2: Akun Nasabah Warga (resident)
         if ($user->role === 'resident') {
+            if ($user->isDeactivated()) {
+                return $this->failedLogin($request);
+            }
+
+            if ($user->isAwaitingApproval()) {
+                if (! $this->pinLockout->verify($user, $secret)) {
+                    return $this->failedLogin($request);
+                }
+
+                return back()->with('info', self::AWAITING_APPROVAL_MESSAGE)->withInput($request->only('phone', 'phone_number'));
+            }
+
             // Jika akun warga belum diaktivasi PIN perdana
             if (! $user->pin_hash) {
                 if (! preg_match('/^\d{4}$/', $secret)) {
@@ -146,7 +165,7 @@ class AuthController extends Controller
         return back()->with('error', 'Peran akun tidak dikenali oleh sistem.')->withInput($request->only('phone', 'phone_number'));
     }
 
-    public function showRegister(Request $request): View|RedirectResponse
+    public function showRegister(Request $request, ActivateResidentAction $activateResident): View|RedirectResponse
     {
         if (Auth::check()) {
             if (in_array(Auth::user()->role, ['admin', 'officer'])) {
@@ -160,19 +179,55 @@ class AuthController extends Controller
             return redirect()->route('warga.dashboard');
         }
 
-        return view('auth.register', ['token' => (string) $request->query('token', '')]);
+        $token = $request->query('token');
+        $token = is_string($token) ? $token : '';
+
+        return view('auth.register', [
+            'token' => $token,
+            'invitedResident' => $token === '' ? null : $activateResident->invitation($token)->first(),
+        ]);
     }
 
-    public function register(Request $request, ActivateResidentAction $action): RedirectResponse
+    public function register(Request $request, ActivateResidentAction $activateResident, RegisterResidentAction $registerResident): RedirectResponse
     {
-        $validated = $request->validate([
-            'token' => 'required|string|size:64',
-            'pin' => 'required|digits:4|confirmed',
-        ]);
-        $resident = $action->execute($validated['token'], $validated['pin']);
-        $this->loginResident($request, $resident);
+        $pinRules = ['pin' => 'required|digits:4|confirmed'];
+        $pinMessages = [
+            'pin.required' => 'Buat PIN 4 digit untuk akun Anda.',
+            'pin.digits' => 'PIN harus terdiri dari 4 digit angka.',
+            'pin.confirmed' => 'Ulangi PIN tidak sama dengan PIN yang dibuat.',
+        ];
 
-        return redirect()->route('warga.dashboard')->with('success', 'Pendaftaran berhasil! Rekening tabungan Anda telah aktif.');
+        if ($request->filled('token')) {
+            $validated = $request->validate(['token' => 'required|string|size:64'] + $pinRules, $pinMessages);
+            $resident = $activateResident->execute($validated['token'], $validated['pin']);
+            $this->loginResident($request, $resident);
+
+            return redirect()->route('warga.dashboard')->with('success', 'Pendaftaran berhasil! Rekening tabungan Anda telah aktif.');
+        }
+
+        $phone = $request->input('phone_number');
+        $request->merge(['phone_number' => is_string($phone) ? Profile::normalizePhoneNumber($phone) : $phone]);
+        $validated = $request->validate([
+            'full_name' => 'required|string|max:255',
+            'phone_number' => ['required', 'string', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number'],
+            'house_number' => 'required|string|max:50',
+        ] + $pinRules, [
+            'full_name.required' => 'Nama lengkap wajib diisi.',
+            'full_name.max' => 'Nama lengkap maksimal 255 karakter.',
+            'phone_number.required' => 'Nomor WhatsApp wajib diisi.',
+            'phone_number.regex' => Profile::PHONE_PATTERN_MESSAGE,
+            'phone_number.unique' => self::PHONE_TAKEN_MESSAGE,
+            'house_number.required' => 'Nomor rumah atau blok wajib diisi.',
+            'house_number.max' => 'Nomor rumah atau blok maksimal 50 karakter.',
+        ] + $pinMessages);
+
+        try {
+            $registerResident->execute($validated);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['phone_number' => self::PHONE_TAKEN_MESSAGE]);
+        }
+
+        return redirect()->route('login')->with('success', 'Pendaftaran terkirim. Pengurus RT akan memeriksa data Anda. Setelah disetujui, masuk dengan nomor WhatsApp dan PIN yang baru Anda buat.');
     }
 
     public function activatePin(Request $request, ActivateResidentAction $action): RedirectResponse

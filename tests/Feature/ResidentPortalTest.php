@@ -348,4 +348,15 @@ class ResidentPortalTest extends TestCase
         $unauthQr->assertStatus(401);
         $unauthQr->assertJsonPath('success', false);
     }
+
+    public function test_resident_history_api_reveals_only_the_officer_name(): void
+    {
+        $category = WasteCategory::where('tenant_id', $this->tenant->id)->firstOrFail();
+        (new RecordDepositAction)->execute($this->resident->id, $this->officer->id, [['category_id' => $category->id, 'weight' => 2]]);
+
+        $this->withSession(['resident_id' => $this->resident->id])->getJson('/api/warga/riwayat')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.officer', ['id' => $this->officer->id, 'full_name' => $this->officer->full_name])
+            ->assertJsonMissingPath('data.data.0.officer.phone_number');
+    }
 }

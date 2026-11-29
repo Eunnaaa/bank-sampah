@@ -31,13 +31,36 @@ class FinancialSecurityTest extends TestCase
         $this->assertDatabaseCount('transactions', 0);
     }
 
+    public function test_deactivating_an_officer_revokes_access_and_preserves_transaction_history(): void
+    {
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $transaction = $resident->transactions()->create(['type' => 'deposit', 'total_amount' => 2000, 'officer_id' => $officer->id]);
+        $credentials = ['phone' => $officer->phone_number, 'password' => 'petugas123456'];
+        $this->post('/login', $credentials)->assertRedirect(route('admin.dashboard'));
+        $oldSession = session()->all();
+
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->post(route('admin.officers.deactivate', $officer))->assertSessionHas('success');
+        $this->assertNotNull($officer->fresh()->deactivated_at);
+        $this->assertDatabaseHas('transactions', ['id' => $transaction->id, 'officer_id' => $officer->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'DEACTIVATE_OFFICER', 'target_id' => $officer->id]);
+
+        Auth::forgetGuards();
+        $this->withSession($oldSession)->getJson('/admin/warga')->assertUnauthorized();
+        $this->post('/login', $credentials)->assertSessionHas('error');
+        $this->assertGuest();
+    }
+
     public function test_pin_reset_revokes_authenticated_and_legacy_resident_sessions(): void
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
+        $this->issueWithdrawalKey($resident);
         $this->post('/login', ['phone' => $resident->phone_number, 'pin' => '1234'])->assertRedirect();
         $oldSession = session()->all();
         $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
             ->post('/admin/warga/'.$resident->id.'/reset-pin', ['new_pin' => '5678'])->assertSessionHas('success');
+        $this->assertSame($resident->withdrawal_key_hash, $resident->fresh()->withdrawal_key_hash);
         Auth::forgetGuards();
 
         $this->withSession($oldSession)->getJson('/api/warga/ringkasan')->assertUnauthorized();
@@ -66,9 +89,10 @@ class FinancialSecurityTest extends TestCase
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['balance' => 10000]);
+        $this->issueWithdrawalKey($resident);
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
 
-        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1500, 'current_pin' => '1234'])
+        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1500, 'current_pin' => '1234', 'withdrawal_key' => self::WITHDRAWAL_KEY])
             ->assertSessionHas('withdrawal_code')->assertSessionHas('withdrawal_amount', 1500);
 
         $code = session('withdrawal_code');
@@ -88,9 +112,10 @@ class FinancialSecurityTest extends TestCase
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['balance' => 10000]);
+        $this->issueWithdrawalKey($resident);
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
 
-        $this->postJson('/warga/profil/persetujuan-penarikan', ['amount' => $amount, 'current_pin' => $pin])
+        $this->postJson('/warga/profil/persetujuan-penarikan', ['amount' => $amount, 'current_pin' => $pin, 'withdrawal_key' => self::WITHDRAWAL_KEY])
             ->assertUnprocessable()->assertJsonValidationErrors($field);
 
         $this->assertNull($resident->fresh()->withdrawal_approval);
@@ -105,6 +130,42 @@ class FinancialSecurityTest extends TestCase
             ->assertUnauthorized();
 
         $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_resident_needs_the_separate_withdrawal_key_even_with_the_correct_pin(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $resident->update(['balance' => 10000]);
+        $this->issueWithdrawalKey($resident);
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
+        $url = route('warga.withdrawals.authorize');
+        $payload = ['amount' => 1000, 'current_pin' => '1234'];
+
+        $this->from(route('warga.profil'))->post($url, $payload)
+            ->assertSessionHasErrors(['withdrawal_key' => 'Masukkan kunci pencairan Anda.']);
+        $this->post($url, $payload + ['withdrawal_key' => str_repeat('X', 32)])
+            ->assertSessionHasErrors(['withdrawal_key' => 'Kunci pencairan tidak sesuai.'])
+            ->assertSessionMissing('_old_input.withdrawal_key')
+            ->assertSessionMissing('withdrawal_code');
+
+        $this->assertNull($resident->fresh()->withdrawal_approval);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'AUTHORIZE_WITHDRAWAL', 'actor_id' => $resident->id]);
+    }
+
+    public function test_pruning_clears_expired_approvals_and_keeps_current_ones(): void
+    {
+        $this->freezeTime();
+        $expired = Profile::where('role', 'resident')->firstOrFail();
+        $current = Profile::factory()->create(['tenant_id' => $expired->tenant_id]);
+        $this->approveWithdrawal($expired, 1000);
+        $this->travel(10)->minutes();
+        $this->approveWithdrawal($current, 2000);
+
+        $this->artisan('bank-sampah:prune-withdrawal-approvals')->assertSuccessful();
+
+        $this->assertNull($expired->fresh()->withdrawal_approval);
+        $this->assertNull($expired->fresh()->withdrawal_approval_expires_at);
+        $this->assertSame(2000, $current->fresh()->withdrawal_approval['amount']);
     }
 
     #[TestWith(['password'])]
@@ -289,10 +350,11 @@ class FinancialSecurityTest extends TestCase
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['balance' => 10000]);
+        $this->issueWithdrawalKey($resident);
         $oldCode = $this->approveWithdrawal($resident, 1000);
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
 
-        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '1234', 'resident_id' => (string) Str::uuid()])
+        $this->post('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '1234', 'withdrawal_key' => self::WITHDRAWAL_KEY, 'resident_id' => (string) Str::uuid()])
             ->assertSessionHas('withdrawal_code');
 
         $newCode = session('withdrawal_code');
@@ -339,10 +401,11 @@ class FinancialSecurityTest extends TestCase
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['balance' => 10000]);
+        $this->issueWithdrawalKey($resident);
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
         $this->failAuditWrites();
 
-        $this->postJson('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '1234'])->assertServerError();
+        $this->postJson('/warga/profil/persetujuan-penarikan', ['amount' => 1000, 'current_pin' => '1234', 'withdrawal_key' => self::WITHDRAWAL_KEY])->assertServerError();
 
         $this->assertNull($resident->fresh()->withdrawal_approval);
         $this->assertDatabaseCount('audit_logs', 0);

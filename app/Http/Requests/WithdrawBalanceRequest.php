@@ -16,6 +16,16 @@ class WithdrawBalanceRequest extends FormRequest
     }
 
     /**
+     * Prepare the data for validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($code = $this->input('authorization_code'))) {
+            $this->merge(['authorization_code' => strtoupper($code)]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>

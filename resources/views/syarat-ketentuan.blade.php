@@ -84,6 +84,8 @@
                 <ul>
                     <li>Data warga digunakan semata-mata untuk keperluan operasional bank sampah dan pencatatan buku kas warga RT.</li>
                     <li>Data tidak diperjualbelikan atau dibagikan kepada pihak ketiga komersial.</li>
+                    <li>Warga dapat mengunduh salinan datanya kapan saja dari menu Profil di portal warga.</li>
+                    <li>Setelah menonaktifkan akun, warga dapat meminta pengurus RT menghapus identitasnya. Catatan nominal transaksi tetap disimpan tanpa nama untuk keperluan pembukuan.</li>
                 </ul>
             </article>
 

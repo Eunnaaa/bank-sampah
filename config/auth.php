@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Profile;
-use App\Models\User;
 
 return [
 

@@ -39,6 +39,7 @@ class BalanceController extends Controller
 
         $resident = Profile::whereIn('phone_number', $variations)
             ->where('role', 'resident')
+            ->active()
             ->first();
 
         if (! $resident) {
@@ -85,7 +86,7 @@ class BalanceController extends Controller
                 'new_pin' => 'required|digits:4|different:current_pin',
             ]);
 
-            $resident = Profile::where('id', $request->resident_id)->where('role', 'resident')->lockForUpdate()->firstOrFail();
+            $resident = Profile::where('id', $request->resident_id)->where('role', 'resident')->active()->lockForUpdate()->firstOrFail();
 
             if (! $pinLockout->verify($resident, $request->current_pin)) {
                 return back()->with('error', $pinLockout->lockMessage($resident) ?? 'PIN lama Anda tidak sesuai.');

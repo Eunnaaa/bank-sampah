@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class OfficerController extends Controller
@@ -17,6 +18,7 @@ class OfficerController extends Controller
     public function index(): View
     {
         $officers = Profile::forTenant(auth()->user()->tenant_id)->where('role', 'officer')
+            ->withCount('officerTransactions')->withExists('officerSales')
             ->orderBy('full_name')
             ->get();
 
@@ -65,8 +67,8 @@ class OfficerController extends Controller
             $officer = Profile::forTenant(auth()->user()->tenant_id)->where('id', $id)->where('role', 'officer')->lockForUpdate()->firstOrFail();
 
             $request->validate([
-                'new_password' => 'required|string|min:8|max:72',
-            ]);
+                'new_password' => ['required', 'string', 'min:8', 'max:72', Rule::notIn(Profile::DEMO_PASSWORDS)],
+            ], ['new_password.not_in' => 'Kata sandi contoh bawaan tidak boleh dipakai.']);
 
             $officer->update([
                 'password_hash' => Hash::make($request->new_password),
@@ -114,6 +116,31 @@ class OfficerController extends Controller
             ]);
 
             return back()->with('success', "Akun petugas {$officerName} berhasil dihapus.");
+        });
+    }
+
+    public function deactivate(Request $request, string $id): RedirectResponse
+    {
+        return DB::transaction(function () use ($request, $id): RedirectResponse {
+            $officer = Profile::forTenant($request->user()->tenant_id)->where('role', 'officer')->lockForUpdate()->findOrFail($id);
+            if ($officer->isDeactivated()) {
+                return back()->with('info', 'Akun petugas sudah nonaktif.');
+            }
+
+            $officer->forceFill(['deactivated_at' => now(), 'session_version' => (string) Str::uuid()])->save();
+
+            AuditLog::create([
+                'actor_id' => $request->user()->id,
+                'tenant_id' => $officer->tenant_id,
+                'actor_name' => $request->user()->full_name,
+                'action' => 'DEACTIVATE_OFFICER',
+                'target_type' => 'profile',
+                'target_id' => $officer->id,
+                'details' => 'Akun petugas dinonaktifkan dan sesi dicabut.',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return back()->with('success', "Akses petugas {$officer->full_name} telah dicabut.");
         });
     }
 }

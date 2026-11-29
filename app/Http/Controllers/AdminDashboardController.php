@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\Transaction;
@@ -28,7 +29,7 @@ class AdminDashboardController extends Controller
         $inventorySummary = $this->inventoryService->getInventorySummary($tenantId);
         $inventoryMetrics = $this->inventoryService->getInventoryMetrics($inventorySummary);
 
-        $residentStats = Profile::forTenant($tenantId)->where('role', 'resident')
+        $residentStats = Profile::forTenant($tenantId)->where('role', 'resident')->active()
             ->selectRaw('count(*) as count, coalesce(sum(balance), 0) as balance, count(pin_hash) as activated_pins')
             ->first();
         $totalResidents = (int) ($residentStats->count ?? 0);
@@ -79,13 +80,16 @@ class AdminDashboardController extends Controller
         });
 
         // Warga & Nasabah Teratas (Leaderboard & Status)
-        $topResidents = Profile::forTenant($tenantId)->where('role', 'resident')
+        $topResidents = Profile::forTenant($tenantId)->where('role', 'resident')->active()
             ->orderByDesc('balance')
             ->take(4)
             ->get();
 
+        $pendingRegistrationsCount = Profile::forTenant($tenantId)->where('role', 'resident')->awaitingApproval()->count();
+        $pendingDepositRequestsCount = DepositRequest::forTenant($tenantId)->pending()->count();
+
         // Petugas Lapangan
-        $officersCount = Profile::forTenant($tenantId)->where('role', 'officer')->count();
+        $officersCount = Profile::forTenant($tenantId)->where('role', 'officer')->active()->count();
 
         // Log Audit Terkini (5 Aksi Terakhir)
         $recentAuditLogs = AuditLog::forTenant($tenantId)->orderByDesc('created_at')->take(5)->get();
@@ -143,6 +147,8 @@ class AdminDashboardController extends Controller
             'activatedPinsCount',
             'unactivatedPinsCount',
             'officersCount',
+            'pendingRegistrationsCount',
+            'pendingDepositRequestsCount',
             'recentAuditLogs',
             'recentTransactions',
             'chartDays',

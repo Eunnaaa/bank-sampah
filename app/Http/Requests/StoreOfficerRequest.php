@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Profile;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreOfficerRequest extends FormRequest
 {
@@ -41,7 +42,7 @@ class StoreOfficerRequest extends FormRequest
             'house_number' => 'required|string|max:50',
             'rt' => 'nullable|string|max:10',
             'rw' => 'nullable|string|max:10',
-            'password' => 'required|string|min:8|max:72',
+            'password' => ['required', 'string', 'min:8', 'max:72', 'not_regex:'.Profile::PASSWORD_EDGE_SPACE_PATTERN, Rule::notIn(Profile::DEMO_PASSWORDS)],
         ];
     }
 
@@ -50,6 +51,10 @@ class StoreOfficerRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['phone_number.regex' => Profile::PHONE_PATTERN_MESSAGE];
+        return [
+            'phone_number.regex' => Profile::PHONE_PATTERN_MESSAGE,
+            'password.not_regex' => Profile::PASSWORD_EDGE_SPACE_MESSAGE,
+            'password.not_in' => 'Kata sandi contoh bawaan tidak boleh dipakai.',
+        ];
     }
 }

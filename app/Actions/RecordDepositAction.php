@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Models\AuditLog;
+use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
@@ -12,20 +13,25 @@ use Illuminate\Support\Str;
 
 class RecordDepositAction
 {
-    public function execute(string $residentId, string $officerId, array $items, ?string $notes = null, ?string $requestId = null): array
+    public function execute(string $residentId, string $officerId, array $items, ?string $notes = null, ?string $requestId = null, ?string $depositRequestId = null): array
     {
-        return DB::transaction(function () use ($residentId, $officerId, $items, $notes, $requestId): array {
+        return DB::transaction(function () use ($residentId, $officerId, $items, $notes, $requestId, $depositRequestId): array {
             // 1. Lock saldo warga (Pencegahan Race Condition)
-            $actor = Profile::whereIn('role', ['admin', 'officer'])->findOrFail($officerId);
+            $actor = Profile::whereIn('role', ['admin', 'officer'])->active()->findOrFail($officerId);
             abort_unless($actor->tenant_id, 403);
 
             $resident = Profile::forTenant($actor->tenant_id)->where('id', $residentId)
                 ->where('role', 'resident')
+                ->active()
                 ->lockForUpdate()
                 ->firstOrFail();
 
             $requestHash = hash('sha256', json_encode(['deposit', $residentId, $officerId, $items, $notes], JSON_THROW_ON_ERROR));
             if ($existing = Transaction::replayRequest($requestId, $requestHash)) {
+                if (DepositRequest::where('transaction_id', $existing->id)->value('id') !== $depositRequestId) {
+                    throw new \InvalidArgumentException('Identitas transaksi sudah digunakan untuk permintaan berbeda. Muat ulang formulir.');
+                }
+
                 return ['transaction_id' => $existing->id, 'total_amount' => $existing->total_amount, 'new_balance' => $existing->balance_after, 'receipt' => $existing->receiptData()];
             }
 

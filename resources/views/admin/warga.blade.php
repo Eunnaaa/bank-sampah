@@ -95,6 +95,32 @@
         </div>
     @endif
 
+    @if($pendingRegistrations?->isNotEmpty())
+        <section class="table-card" aria-labelledby="pending-registrations-heading" style="margin-bottom: 20px; padding: 16px;">
+            <h2 id="pending-registrations-heading">Pendaftaran Menunggu Persetujuan</h2>
+            <p>Pastikan nama, nomor WhatsApp, dan alamat sesuai warga yang bersangkutan. Pendaftaran yang ditolak akan dihapus.</p>
+            @foreach($pendingRegistrations as $registration)
+                <div class="alert" aria-labelledby="registration-{{ $registration->id }}">
+                    <h3 id="registration-{{ $registration->id }}">{{ $registration->full_name }} · {{ $registration->phone_number }}</h3>
+                    <p>{{ $registration->household_code }} · Mendaftar {{ $registration->registration_requested_at->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i') }}</p>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <form method="POST" action="{{ route('admin.residents.approve', $registration->id) }}">
+                            @csrf
+                            <button type="submit" class="primary-button">Setujui Pendaftaran</button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.residents.reject', $registration->id) }}" onsubmit="return confirm('Tolak dan hapus pendaftaran ini?')">
+                            @csrf
+                            <button type="submit" class="secondary-button">Tolak</button>
+                        </form>
+                    </div>
+                </div>
+            @endforeach
+        </section>
+    @endif
+    @if($pendingRegistrations?->hasPages())
+        {{ $pendingRegistrations->links() }}
+    @endif
+
     @if($pendingPayouts?->isNotEmpty())
         <section class="table-card" aria-labelledby="pending-payouts-heading" style="margin-bottom: 20px; padding: 16px;">
             <h2 id="pending-payouts-heading">Pencairan Menunggu Penyaluran</h2>
@@ -235,6 +261,36 @@
     <div style="margin-top: 20px;">
         {{ $residents->links() }}
     </div>
+
+    @if($deactivatedResidents?->isNotEmpty())
+        <section class="table-card" aria-labelledby="deactivated-residents-heading" style="margin-top: 20px; padding: 16px;">
+            <h2 id="deactivated-residents-heading">Akun Nonaktif</h2>
+            <p>Riwayat transaksi akun ini tetap tersimpan. Mengaktifkan kembali akan menghapus PIN lama dan membuat undangan aktivasi baru untuk warga. Jika warga meminta datanya dihapus, anonimkan datanya: identitasnya hilang permanen, nominal transaksinya tetap tercatat.</p>
+            @foreach($deactivatedResidents as $deactivated)
+                <div class="alert" aria-labelledby="deactivated-{{ $deactivated->id }}">
+                    <h3 id="deactivated-{{ $deactivated->id }}">{{ $deactivated->full_name }} · {{ $deactivated->phone_number }}</h3>
+                    <p>{{ $deactivated->household_code }} · Dinonaktifkan {{ $deactivated->deactivated_at->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i') }}</p>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end;">
+                        <form method="POST" action="{{ route('admin.residents.reactivate', $deactivated->id) }}" onsubmit="return confirm({{ Js::from('Aktifkan kembali akun '.$deactivated->full_name.'? PIN lama akan dihapus dan undangan baru dibuat.') }});">
+                            @csrf
+                            <button type="submit" class="primary-button">Aktifkan Kembali</button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.residents.anonymize', $deactivated->id) }}" onsubmit="return confirm({{ Js::from('Anonimkan data '.$deactivated->full_name.'? Nama, nomor WhatsApp, dan alamatnya dihapus permanen dan tidak bisa dikembalikan.') }});" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end;">
+                            @csrf
+                            <div class="form-group" style="margin: 0;">
+                                <label for="anonymize-password-{{ $deactivated->id }}">Kata sandi pengurus</label>
+                                <input id="anonymize-password-{{ $deactivated->id }}" type="password" name="admin_password" class="calc-input" autocomplete="current-password" required>
+                            </div>
+                            <button type="submit" class="secondary-button" style="color: #b91c1c; border-color: #fca5a5;">Anonimkan Data</button>
+                        </form>
+                    </div>
+                </div>
+            @endforeach
+        </section>
+    @endif
+    @if($deactivatedResidents?->hasPages())
+        {{ $deactivatedResidents->links() }}
+    @endif
 
     <!-- Modal Pendaftaran Nasabah Baru -->
     <dialog class="overlay modal-overlay" x-dialog="showAddModal" aria-labelledby="add-modal-title">

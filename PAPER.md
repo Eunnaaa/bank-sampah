@@ -11,9 +11,9 @@
 
 Pengelolaan sampah padat anorganik pada tingkat rukun tetangga (RT) dan rukun warga (RW) kerap mengalami kegagalan operasional akibat pencatatan buku kas manual yang rentan terhadap *human error*, potensi kecurangan perhitungan timbangan, ketidakjelasan riwayat fluktuasi harga komoditas daur ulang, serta lambatnya rekonsiliasi saldo nasabah. Penelitian dan pengembangan ini bertujuan merancang dan mengimplementasikan **Si-BankSampah**, sebuah sistem informasi manajemen bank sampah modern berbasis web yang mengintegrasikan arsitektur *multi-tenant*, kontrol konkurensi finansial, dan keterbukaan akses bagi seluruh pemangku kepentingan (*stakeholders*). 
 
-Sistem dibangun menggunakan kerangka kerja [Laravel 12 / PHP 8.5](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/composer.json) dengan basis data relasional [PostgreSQL 18](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/config/database.php). Untuk memastikan integritas data finansial masyarakat, Si-BankSampah menerapkan tiga pilar teknis: (1) *Pessimistic locking* dan aritmatika bilangan bulat *fixed-point* guna mengeliminasi galat pembulatan fraksional dan kondisi balapan (*race condition*); (2) Mekanisme proteksi *replay attack* berbasis idempotensi permintaan (*UUID request ID* & *SHA-256 request hash*); dan (3) Prosedur pencairan kas menggunakan otorisasi ganda (*dual-authorization*) dengan kode sandi acak sekali pakai (*time-based one-time authorization code*) yang terenkripsi. 
+Sistem dibangun menggunakan kerangka kerja [Laravel 13 / PHP 8.5](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/composer.json) dengan basis data relasional [PostgreSQL 18](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/config/database.php). Untuk memastikan integritas data finansial masyarakat, Si-BankSampah menerapkan tiga pilar teknis: (1) *Pessimistic locking* dan aritmatika bilangan bulat *fixed-point* guna mengeliminasi galat pembulatan fraksional dan kondisi balapan (*race condition*); (2) Mekanisme proteksi *replay attack* berbasis idempotensi permintaan (*UUID request ID* & *SHA-256 request hash*); dan (3) Prosedur pencairan kas menggunakan otorisasi ganda (*dual-authorization*) dengan kode sandi acak sekali pakai (*time-based one-time authorization code*) yang terenkripsi. 
 
-Pengujian sistem dilakukan melalui metodologi *automated test-driven* yang mencakup 126 kasus uji (*feature & security unit tests*, 571 *assertions*) dengan tingkat kelulusan 100%, serta pengujian integrasi HTTP langsung (*end-to-end*) pada 31 titik layanan. Hasil implementasi menunjukkan bahwa sistem mampu memproses penimbangan sampah secara *real-time*, menghasilkan nota digital dengan *snapshot* harga statis yang kebal terhadap perubahan tarif masa depan, serta memberikan portal pemantauan mandiri bagi warga yang dilengkapi estimasi kontribusi reduksi emisi karbon ($CO_2$ *offset*).
+Pengujian sistem dilakukan melalui metodologi *automated test-driven* yang mencakup 302 kasus uji (*feature & security unit tests*, 1.535 *assertions*) dengan tingkat kelulusan 100%, serta pengujian integrasi HTTP langsung (*end-to-end*) pada 31 titik layanan. Hasil implementasi menunjukkan bahwa sistem mampu memproses penimbangan sampah secara *real-time*, menghasilkan nota digital dengan *snapshot* harga statis yang kebal terhadap perubahan tarif masa depan, serta memberikan portal pemantauan mandiri bagi warga yang dilengkapi estimasi kontribusi reduksi emisi karbon ($CO_2$ *offset*).
 
 **Kata Kunci:** *Bank Sampah, Multi-Tenancy, Idempotensi Transaksi, Pessimistic Locking, PostgreSQL, Laravel, Ekonomi Sirkular, Keamanan Finansial.*
 
@@ -23,7 +23,7 @@ Pengujian sistem dilakukan melalui metodologi *automated test-driven* yang menca
 
 *Solid inorganic waste management at the neighborhood association (RT/RW) level frequently encounters operational failure due to manual physical ledger recording, which is susceptible to human calculation error, weighing fraud, lack of price fluctuation transparency, and prolonged resident balance reconciliation. This project aims to design and implement **Si-BankSampah**, an advanced web-based waste bank management information system integrating multi-tenant architecture, financial concurrency control, and real-time community transparency.*
 
-*The system is engineered using Laravel 12 on PHP 8.5 backed by PostgreSQL 18. To guarantee financial data integrity, Si-BankSampah incorporates three core technical paradigms: (1) Database pessimistic row-level locking paired with fixed-point integer arithmetic to eradicate fractional rounding errors and race conditions; (2) Replay-attack prevention leveraging request idempotency tokens (UUID and SHA-256 request payload hashing); and (3) Dual-authorization cash disbursement enforced through time-limited one-time authorization codes. Systematic verification utilizing an automated test suite comprising 126 unit/feature tests (571 assertions) achieved a 100% pass rate, coupled with comprehensive live HTTP end-to-end integration audits across 31 endpoints. The evaluation verifies that the system accelerates weigh-in recording, guarantees immutable historical transaction receipts against dynamic market fluctuations, and empowers residents with transparent digital QR cards and real-time environmental carbon offset metrics.*
+*The system is engineered using Laravel 13 on PHP 8.5 backed by PostgreSQL 18. To guarantee financial data integrity, Si-BankSampah incorporates three core technical paradigms: (1) Database pessimistic row-level locking paired with fixed-point integer arithmetic to eradicate fractional rounding errors and race conditions; (2) Replay-attack prevention leveraging request idempotency tokens (UUID and SHA-256 request payload hashing); and (3) Dual-authorization cash disbursement enforced through time-limited one-time authorization codes. Systematic verification utilizing an automated test suite comprising 302 unit/feature tests (1,535 assertions) achieved a 100% pass rate, coupled with comprehensive live HTTP end-to-end integration audits across 31 endpoints. The evaluation verifies that the system accelerates weigh-in recording, guarantees immutable historical transaction receipts against dynamic market fluctuations, and empowers residents with transparent digital QR cards and real-time environmental carbon offset metrics.*
 
 **Keywords:** *Waste Bank, Multi-Tenancy, Transaction Idempotency, Pessimistic Locking, PostgreSQL, Laravel, Circular Economy, Financial Integrity.*
 
@@ -64,7 +64,7 @@ Bank sampah menerapkan prinsip 3R (*Reduce, Reuse, Recycle*) dengan memberikan n
 
 Dalam Si-BankSampah, insentif finansial diintegrasikan dengan insentif ekologis melalui formula estimasi reduksi gas rumah kaca:
 $$\text{Reduksi } CO_2 \ (\text{kg}) = \sum_{i=1}^{n} (\text{Bobot}_i \times \text{Faktor Emisi}_i)$$
-Berdasarkan model konservasi material daur ulang yang diterapkan sistem pada [Profile.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/app/Models/Profile.php#L68-L72), rata-rata 1 kg sampah anorganik terpilah bernilai konversi setara dengan $\approx 2{,}9\text{ kg } CO_2$ emisi yang berhasil dicegah dibandingkan proses pembuangan dan pembakaran terbuka.
+Berdasarkan model konservasi material daur ulang yang diterapkan sistem pada [Profile.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/app/Models/Profile.php#L161-L164), rata-rata 1 kg sampah anorganik terpilah bernilai konversi setara dengan $\approx 2{,}9\text{ kg } CO_2$ emisi yang berhasil dicegah dibandingkan proses pembuangan dan pembakaran terbuka.
 
 ### 2.2 Arsitektur Multi-Tenant Terisolasi (*Scoped Shared Database*)
 Model *multi-tenancy* memungkinkan satu instalasi aplikasi melayani banyak kelompok kerja atau unit rukun tetangga/rukun warga (disebut *Tenant*). Si-BankSampah mengadopsi pendekatan *Shared Database, Scoped Tenancy*:
@@ -75,10 +75,10 @@ Model *multi-tenancy* memungkinkan satu instalasi aplikasi melayani banyak kelom
 ### 2.3 Kontrol Integritas & Keamanan Transaksional ACID
 Transaksi keuangan bank sampah membutuhkan kepatuhan ketat terhadap prinsip *Atomicity, Consistency, Isolation, Durability* (ACID):
 1. **Pessimistic Row Locking (`SELECT ... FOR UPDATE`)**: Ketika seorang nasabah sedang ditimbang setoran sampahnya atau mengajukan penarikan, baris saldo nasabah pada tabel `profiles` dikunci secara eksklusif menggunakan `lockForUpdate()`. Operasi lain yang mencoba mengubah saldo nasabah tersebut akan diantrekan hingga blok transaksi selesai dikomit (`DB::commit()`) atau dibatalkan (`DB::rollBack()`).
-2. **Fixed-Point Integer Arithmetic**: Dalam komputasi finansial, penggunaan bilangan pecahan desimal IEEE 754 (*floating point*) dilarang karena rentan terhadap galat pembulatan presisi biner (misal $0.1 + 0.2 \neq 0.3$). Pada [RecordDepositAction.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/app/Actions/RecordDepositAction.php#L36-L56), bobot timbangan dikonversi ke satuan perseratus (*hundredths of kg*) dalam bentuk bilangan bulat integer murni sebelum dikalikan harga komoditas per kilogram:
+2. **Fixed-Point Integer Arithmetic**: Dalam komputasi finansial, penggunaan bilangan pecahan desimal IEEE 754 (*floating point*) dilarang karena rentan terhadap galat pembulatan presisi biner (misal $0.1 + 0.2 \neq 0.3$). Pada [RecordDepositAction.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/app/Actions/RecordDepositAction.php#L38-L67), bobot timbangan dikonversi ke satuan perseratus (*hundredths of kg*) dalam bentuk bilangan bulat integer murni sebelum dikalikan harga komoditas per kilogram:
    $$\text{Subtotal} = \left(\lfloor \text{hundredths} / 100 \rfloor \times \text{Tarif}\right) + \left\lfloor \frac{(\text{hundredths} \bmod 100) \times \text{Tarif} + 50}{100} \right\rfloor$$
    Formula ini menjamin hasil pembulatan setengah ke atas (*half-up rounding*) yang deterministik hingga presisi rupiah terdekat tanpa kehilangan desimal.
-3. **Idempotensi Transaksi & Anti-Replay**: Gangguan koneksi internet di pos ronda/lapangan sering menyebabkan petugas menekan tombol "Simpan Timbang" berulang kali. Setiap permintaan transaksi wajib menyertakan `request_id` (UUID v4 unik) yang di-hash bersama parameter transaksi (`request_hash = SHA256(payload)`). Jika server menerima `request_id` yang sama, server tidak memutasikan saldo kembali melainkan mengembalikan *snapshot* struk yang sudah tersimpan ([Transaction.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/app/Models/Transaction.php#L48-L62)).
+3. **Idempotensi Transaksi & Anti-Replay**: Gangguan koneksi internet di pos ronda/lapangan sering menyebabkan petugas menekan tombol "Simpan Timbang" berulang kali. Setiap permintaan transaksi wajib menyertakan `request_id` (UUID v4 unik) yang di-hash bersama parameter transaksi (`request_hash = SHA256(payload)`). Jika server menerima `request_id` yang sama, server tidak memutasikan saldo kembali melainkan mengembalikan *snapshot* struk yang sudah tersimpan ([Transaction.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/app/Models/Transaction.php#L135-L147)).
 
 ---
 
@@ -92,11 +92,11 @@ flowchart TD
     Client["Browser Klien (Desktop / Smartphone)"]
     
     subgraph ReverseProxy_Vite["Lapisan Antarmuka & Aset"]
-        ViteAssets["Vite 8 Bundler\n(Tailwind CSS & Alpine.js)"]
+        ViteAssets["CSS Kustom & Alpine.js\n(Aset statis, Alpine via CDN)"]
         BladeViews["Laravel Blade Views Engine\n(Komponen UI Responsif)"]
     end
 
-    subgraph AppKernel["Lapisan Inti Laravel 12 (PHP 8.5)"]
+    subgraph AppKernel["Lapisan Inti Laravel 13 (PHP 8.5)"]
         Routing["Web & API Routing\n(Rate Limiter & Throttle Middleware)"]
         AuthGuards["Unified Auth Guard\n(RBAC: Admin, Officer, Resident)"]
         Actions["Domain Actions Layer\n(RecordDeposit, RecordWithdrawal, ActivateResident)"]
@@ -129,6 +129,12 @@ erDiagram
     PROFILES ||--o{ TRANSACTIONS : "sebagai petugas timbang"
     TRANSACTIONS ||--|{ TRANSACTION_ITEMS : "memiliki rincian"
     WASTE_CATEGORIES ||--o{ TRANSACTION_ITEMS : "diklasifikasikan"
+    TRANSACTIONS |o--o| TRANSACTIONS : "dikoreksi oleh"
+    PROFILES ||--o{ DEPOSIT_REQUESTS : "mengajukan"
+    DEPOSIT_REQUESTS |o--o| TRANSACTIONS : "disetujui menjadi"
+    TENANTS ||--o{ OFFTAKER_SALES : "menjual ke pengepul"
+    OFFTAKER_SALES ||--|{ OFFTAKER_SALE_ITEMS : "memiliki rincian"
+    WASTE_CATEGORIES ||--o{ OFFTAKER_SALE_ITEMS : "dijual"
 
     TENANTS {
         uuid id PK
@@ -138,6 +144,8 @@ erDiagram
         string rw "08"
         string city "Jakarta"
         string status "active"
+        string collection_schedule "Jadwal penimbangan rutin"
+        date next_collection_date
         timestamp created_at
     }
 
@@ -156,6 +164,10 @@ erDiagram
         string activation_token_hash "Token pendaftaran sekali pakai"
         json withdrawal_approval "Kode approval pencairan tunai"
         uuid session_version "Version control pembatalan sesi"
+        string savings_type "regular | eid | charity"
+        timestamp registration_requested_at "Pendaftaran mandiri menunggu persetujuan"
+        timestamp deactivated_at "Akun dinonaktifkan warga"
+        timestamp anonymized_at "Identitas dihapus atas permintaan"
     }
 
     WASTE_CATEGORIES {
@@ -178,6 +190,11 @@ erDiagram
         string request_hash "SHA256 signature payload"
         json receipt_snapshot "Snapshot permanen rincian nota"
         timestamp resident_approved_at
+        uuid reversal_of_id FK "Transaksi asal yang dikoreksi"
+        string payout_status "pending | paid | cancelled"
+        string payout_channel "tunai | transfer_bank | ewallet"
+        text payout_destination "Tujuan pencairan terenkripsi"
+        timestamp payout_paid_at
         text notes
         timestamp created_at
     }
@@ -189,6 +206,41 @@ erDiagram
         numeric weight "Bobot timbangan (2 desimal)"
         integer price_per_unit_at_transaction "Snapshot harga saat timbang"
         bigint subtotal "Hasil hitung subtotal (Rp)"
+        bigint inventory_sequence "Urutan lot stok FIFO"
+    }
+
+    DEPOSIT_REQUESTS {
+        uuid id PK
+        uuid tenant_id FK
+        uuid resident_id FK
+        json items "Perkiraan jenis & bobot dari warga"
+        string status "pending | approved | rejected | cancelled"
+        uuid transaction_id FK "Setoran hasil timbang"
+        uuid reviewed_by FK
+        string rejection_reason
+    }
+
+    OFFTAKER_SALES {
+        uuid id PK
+        uuid tenant_id FK
+        uuid officer_id FK
+        string buyer_name "Nama pengepul"
+        date sale_date
+        bigint total_revenue
+        bigint total_cost "Harga pokok FIFO"
+        bigint gross_profit
+        uuid reversal_of_id FK "Penjualan asal yang dikoreksi"
+        bigint inventory_sequence
+    }
+
+    OFFTAKER_SALE_ITEMS {
+        uuid id PK
+        uuid offtaker_sale_id FK
+        uuid category_id FK
+        numeric weight
+        integer selling_price_per_unit
+        integer buying_price_per_unit
+        bigint profit_subtotal
     }
 
     AUDIT_LOGS {
@@ -290,11 +342,11 @@ sequenceDiagram
 | Lapisan Sistem | Komponen / Paket | Versi | Peran & Justifikasi Pemilihan |
 |---|---|---|---|
 | **Runtime Bahasa** | PHP | 8.5.9 | Fitur tipe data ketat (*strict typing*), *constructor promotion*, dan performa eksekusi tinggi. |
-| **Kerangka Kerja** | Laravel Framework | 12.x | *Enterprise ecosystem*, routing modular, keamanan CSRF/XSS bawaan, dan kematangan Eloquent ORM. |
+| **Kerangka Kerja** | Laravel Framework | 13.x | *Enterprise ecosystem*, routing modular, keamanan CSRF/XSS bawaan, dan kematangan Eloquent ORM. |
 | **Mesin Basis Data** | PostgreSQL | 18.4 | Dukungan native tipe data `UUID`, transaksi ACID ketat, kueri konkurensi tinggi, dan indexing tangguh. |
-| **Sistem Bundler** | Vite | 8.3.5 | Kompilasi aset ultra-cepat (*Hot Module Replacement*), optimasi CSS & JS produksi. |
-| **Desain Antarmuka** | Tailwind CSS & Alpine.js | 3.4 / 3.x | *Utility-first CSS* responsif dipadukan dengan *micro-reactivity* Alpine untuk modal interaktif tanpa beban SPA berlebih. |
-| **Generator QR Code** | BaconQrCode / QrCodeService | Custom SVG | Menghasilkan kode QR dalam format grafis vektor SVG native tanpa ketergantungan API pihak ketiga. |
+| **Sistem Bundler** | Vite | 8.3.5 | Disiapkan untuk aset JavaScript. Antarmuka saat ini memakai CSS statis di `public/css/app.css`. |
+| **Desain Antarmuka** | CSS kustom & Alpine.js | – / 3.17.5 | CSS tanpa framework (DM Sans untuk teks isi, Manrope untuk judul) dipadukan dengan *micro-reactivity* Alpine yang dimuat dari CDN dengan *Subresource Integrity* untuk modal interaktif tanpa beban SPA. |
+| **Generator QR Code** | QrCodeService (implementasi sendiri) | Custom SVG | Menghasilkan kode QR dalam format grafis vektor SVG native tanpa ketergantungan API pihak ketiga. |
 
 ---
 
@@ -312,14 +364,14 @@ sequenceDiagram
 * **Jejak Audit Forensik (*Audit Trail*)**: Pencatatan otomatis alamat IP, identitas aktor, waktu, dan rincian perubahan terhadap setiap aktivitas sensitif (pergantian PIN, penarikan uang, perubahan harga, dan login sistem).
 
 #### 2. Modul Operasional Petugas Lapangan (*Field Officer*)
-* **Form Penimbangan Cepat ([timbang.blade.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/resources/views/admin/timbang.blade.php))**: Form multi-item interaktif yang mendukung kalkulasi subtotal instan, pemilihan nasabah via pencarian nama/alamat, serta integrasi pemindai kamera kode QR.
+* **Form Penimbangan Cepat ([timbang.blade.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/resources/views/admin/timbang.blade.php))**: Form multi-item interaktif yang mendukung kalkulasi subtotal instan, pemilihan nasabah via pencarian nama/alamat, serta kolom pindai kode QR yang menerima masukan dari pemindai QR/barcode (USB atau Bluetooth).
 * **Pencetakan Bukti Struk Digital**: Penerbitan nota digital seketika yang merinci nama nasabah, kode rumah/RT, nama petugas yang bertugas, bobot per komoditas, harga satuan saat transaksi, dan saldo akhir nasabah.
 
 #### 3. Modul Mandiri Nasabah Warga (*Resident Portal*)
 * **Pintu Masuk Terpadu ([login.blade.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/resources/views/auth/login.blade.php))**: Satu gerbang autentikasi pintar yang otomatis mengarahkan peran Admin, Petugas, atau Nasabah Warga berdasarkan kredensial nomor WhatsApp.
 * **Dashboard Tabungan ([ResidentDashboardController.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/app/Http/Controllers/ResidentDashboardController.php))**: Tampilan saldo riil, riwayat mutasi tabungan sampah, diagram komposisi sampah pribadi, dan sertifikat digital kontribusi lingkungan hidup.
 * **Kartu Identitas Digital QR ([profil.blade.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/resources/views/warga/profil.blade.php))**: Kode QR personal berformat vektor tajam yang dapat disimpan di ponsel nasabah untuk dipindai oleh petugas saat datang ke posko.
-* **Cek Saldo Mandiri Publik ([cek-saldo.blade.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/resources/views/cek-saldo.blade.php))**: Layanan publik tanpa login penuh yang memungkinkan warga memeriksa saldo dan riwayat 5 transaksi terakhir hanya dengan memasukkan nomor HP dan PIN 4 digit.
+* **Cek Saldo Mandiri Publik ([cek-saldo.blade.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/resources/views/cek-saldo.blade.php))**: Layanan publik tanpa login penuh yang memungkinkan warga memeriksa saldo dan riwayat 15 transaksi terakhir hanya dengan memasukkan nomor HP dan PIN 4 digit.
 
 ---
 
@@ -335,27 +387,27 @@ Validasi keandalan perangkat lunak dilakukan dengan menerapkan piramida pengujia
 ---
 
 ### 5.2 Hasil Pengujian Otomatis (*PHPUnit Test Suite*)
-Pengujian otomatis mencakup **126 test cases** dengan **571 assertions independen**. Seluruh pengujian diselesaikan dalam waktu 5,3 detik dengan status kelulusan sempurna (100% *PASSED*).
+Pengujian otomatis mencakup **302 test cases** dengan **1.535 assertions independen**. Seluruh pengujian diselesaikan dalam waktu 11,6 detik dengan status kelulusan sempurna (100% *PASSED*).
 
 ```text
 Runtime:       PHP 8.5.9
 Configuration: phpunit.xml
-Execution:     126 tests, 571 assertions
-Duration:      5.32 seconds (Peak Memory: 60.50 MB)
+Execution:     302 tests, 1535 assertions
+Duration:      11.65 seconds
 Status:        OK (ALL PASSED)
 ```
 
 #### Rincian Distribusi Modul Uji
 
 ```mermaid
-pie title Distribusi 126 Automated Test Cases
-    "Finalization & Boundary Tests" : 31
-    "Financial Security & Concurrency" : 30
-    "Security Regression & Throttling" : 19
-    "Resident Portal & Public APIs" : 17
-    "Unified Authentication & RBAC" : 16
-    "Core Bank Sampah Functional" : 11
-    "Framework & Unit Sanity" : 2
+pie title Distribusi 302 Automated Test Cases
+    "Portal & Data Warga" : 87
+    "Keamanan, Audit & Isolasi Tenant" : 58
+    "Keuangan, Pencairan & Koreksi" : 44
+    "Operasional Bank Sampah & Laporan" : 42
+    "Autentikasi & Akun Pengurus" : 37
+    "Batas Sistem & Idempotensi" : 32
+    "Sanity Kerangka Kerja" : 2
 ```
 
 1. **Uji Keamanan Finansial ([FinancialSecurityTest.php](file:///Users/garyhardyansyah/Documents/bank-sampah-laravel/tests/Feature/FinancialSecurityTest.php))**:
@@ -408,7 +460,7 @@ Berdasarkan perancangan, implementasi, dan pengujian menyeluruh yang telah dilak
 1. **Si-BankSampah** berhasil memecahkan permasalahan mendasar pengelolaan bank sampah pemukiman dengan menghadirkan platform digital yang transparan, akuntabel, dan bebas dari ketergantungan pencatatan buku fisik yang rentan rusak atau hilang.
 2. Penerapan kontrol konkurensi melalui *pessimistic locking*, kalkulasi aritmatika *fixed-point integer*, serta idempotensi transaksi mampu memberikan jaminan integritas saldo finansial masyarakat hingga 0% anomali perhitungan matematis maupun bahaya *double-spending*.
 3. Mekanisme otorisasi ganda (*dual-authorization*) pada alur pencairan saldo tabungan memberikan perlindungan hukum dan rasa aman yang tinggi, baik bagi pengurus RT sebagai pemegang amanah kas maupun bagi nasabah pemilik dana.
-4. Ketercapaian 100% kelulusan pada seluruh 126 skenario pengujian otomatis dan 31 uji integrasi HTTP membuktikan bahwa arsitektur perangkat lunak yang dibangun memiliki stabilitas tingkat tinggi (*production-ready*).
+4. Ketercapaian 100% kelulusan pada seluruh 302 skenario pengujian otomatis dan 31 uji integrasi HTTP membuktikan bahwa arsitektur perangkat lunak yang dibangun memiliki stabilitas tingkat tinggi (*production-ready*).
 
 ### 6.2 Saran Pengembangan Mendatang
 Untuk memperluas dampak sosial dan skalabilitas sistem pada masa yang akan datang, beberapa pengembangan lanjutan yang direkomendasikan antara lain:

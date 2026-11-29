@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Services\PinLockout;
+use Database\Factories\ProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,13 +21,36 @@ class Profile extends Authenticatable
 
     public const PHONE_PATTERN_MESSAGE = 'Nomor WhatsApp harus 8 sampai 16 digit.';
 
+    public const PASSWORD_EDGE_SPACE_PATTERN = '/\A\s|\s\z/';
+
+    public const PASSWORD_EDGE_SPACE_MESSAGE = 'Kata sandi tidak boleh diawali atau diakhiri spasi.';
+
     #[Scope]
     protected function forTenant(Builder $query, string $tenantId): Builder
     {
         return $query->where('tenant_id', $tenantId);
     }
 
-    use HasUuids, Notifiable;
+    #[Scope]
+    protected function active(Builder $query): Builder
+    {
+        return $query->whereNull('deactivated_at')->whereNull('registration_requested_at');
+    }
+
+    #[Scope]
+    protected function awaitingApproval(Builder $query): Builder
+    {
+        return $query->whereNull('deactivated_at')->whereNotNull('registration_requested_at');
+    }
+
+    #[Scope]
+    protected function deactivated(Builder $query): Builder
+    {
+        return $query->whereNotNull('deactivated_at');
+    }
+
+    /** @use HasFactory<ProfileFactory> */
+    use HasFactory, HasUuids, Notifiable;
 
     protected $table = 'profiles';
 
@@ -36,20 +61,35 @@ class Profile extends Authenticatable
 
     protected $hidden = [
         'password_hash', 'pin_hash', 'remember_token', 'activation_token_hash', 'activation_expires_at',
-        'session_version', 'withdrawal_approval',
+        'session_version', 'withdrawal_approval', 'withdrawal_approval_expires_at', 'withdrawal_key_hash',
     ];
 
-    protected $casts = ['activation_expires_at' => 'datetime', 'withdrawal_approval' => 'array'];
+    protected $casts = [
+        'activation_expires_at' => 'datetime',
+        'withdrawal_approval' => 'encrypted:array',
+        'withdrawal_approval_expires_at' => 'datetime',
+        'deactivated_at' => 'datetime',
+        'registration_requested_at' => 'datetime',
+        'anonymized_at' => 'datetime',
+    ];
 
     protected static function booted(): void
     {
-        static::updating(function (Profile $profile): void {
-            if ($profile->isDirty(['password_hash', 'pin_hash'])) {
+        static::saving(function (Profile $profile): void {
+            if ($profile->exists && $profile->isDirty(['password_hash', 'pin_hash'])) {
                 $profile->session_version = (string) Str::uuid();
                 $profile->withdrawal_approval = null;
             }
 
-            if ($profile->isDirty('pin_hash')) {
+            if ($profile->exists && $profile->isDirty('withdrawal_key_hash')) {
+                $profile->withdrawal_approval = null;
+            }
+
+            if ($profile->isDirty('withdrawal_approval')) {
+                $profile->withdrawal_approval_expires_at = $profile->withdrawal_approval['expires_at'] ?? null;
+            }
+
+            if ($profile->exists && $profile->isDirty('pin_hash')) {
                 app(PinLockout::class)->clear($profile);
             }
         });
@@ -113,6 +153,16 @@ class Profile extends Authenticatable
     public function isOfficer(): bool
     {
         return in_array($this->role, ['admin', 'officer']);
+    }
+
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
+    }
+
+    public function isAwaitingApproval(): bool
+    {
+        return $this->registration_requested_at !== null;
     }
 
     public function getTotalWasteWeightKgAttribute(): float

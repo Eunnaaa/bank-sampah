@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\AuditLog;
 use App\Models\Profile;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -13,10 +14,7 @@ class ActivateResidentAction
     public function execute(string $token, string $pin, ?string $phone = null): Profile
     {
         return DB::transaction(function () use ($token, $pin, $phone): Profile {
-            $resident = Profile::where('activation_token_hash', hash('sha256', $token))
-                ->where('role', 'resident')->whereNull('pin_hash')
-                ->whereNotNull('tenant_id')->where('activation_expires_at', '>', now())
-                ->lockForUpdate()->first();
+            $resident = $this->invitation($token)->lockForUpdate()->first();
 
             if (! $resident || ! preg_match('/^\d{4}$/', $pin)
                 || ($phone !== null && ! in_array($resident->phone_number, Profile::getPhoneVariations($phone), true))) {
@@ -39,5 +37,12 @@ class ActivateResidentAction
 
             return $resident;
         });
+    }
+
+    public function invitation(string $token): Builder
+    {
+        return Profile::where('activation_token_hash', hash('sha256', $token))
+            ->where('role', 'resident')->active()->whereNull('pin_hash')
+            ->whereNotNull('tenant_id')->where('activation_expires_at', '>', now());
     }
 }

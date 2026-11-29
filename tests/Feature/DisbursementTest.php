@@ -16,12 +16,14 @@ class DisbursementTest extends TestCase
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['balance' => 50000]);
+        $this->issueWithdrawalKey($resident);
 
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
 
         $response = $this->post('/warga/profil/persetujuan-penarikan', [
             'amount' => 20000,
             'current_pin' => '1234',
+            'withdrawal_key' => self::WITHDRAWAL_KEY,
             'channel' => 'transfer_bank',
             'provider' => 'BCA',
             'account_number' => '603987210432',
@@ -30,7 +32,7 @@ class DisbursementTest extends TestCase
 
         $response->assertSessionHas('withdrawal_code')
             ->assertSessionHas('withdrawal_amount', 20000)
-            ->assertSessionHas('withdrawal_channel_label', 'Transfer BCA (603987210432) a.n Budi Santoso');
+            ->assertSessionHas('withdrawal_channel_label', 'Transfer Rekening Bank');
 
         $code = session('withdrawal_code');
         $approval = $resident->fresh()->withdrawal_approval;
@@ -38,12 +40,14 @@ class DisbursementTest extends TestCase
         $this->assertSame(20000, $approval['amount']);
         $this->assertSame('transfer_bank', $approval['channel']);
         $this->assertSame('Transfer BCA (603987210432) a.n Budi Santoso', $approval['channel_label']);
+        $this->assertStringNotContainsString('603987210432', $resident->fresh()->getRawOriginal('withdrawal_approval'));
 
         // Check profil view contains the generated code and method
         $this->get('/warga/profil')
             ->assertOk()
             ->assertSee($code)
-            ->assertSee('Transfer BCA (603987210432) a.n Budi Santoso')
+            ->assertSee('Transfer Rekening Bank')
+            ->assertDontSee('603987210432')
             ->assertSee('Rp 20.000');
 
         // Admin processes withdrawal
@@ -173,17 +177,19 @@ class DisbursementTest extends TestCase
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['balance' => 50000]);
+        $this->issueWithdrawalKey($resident);
 
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
 
         $this->post('/warga/profil/persetujuan-penarikan', [
             'amount' => 15000,
             'current_pin' => '1234',
+            'withdrawal_key' => self::WITHDRAWAL_KEY,
             'channel' => 'ewallet',
             'provider' => 'GoPay',
             'account_number' => '081234567890',
             'account_holder' => 'Budi Santoso',
-        ])->assertSessionHas('withdrawal_channel_label', 'GoPay (081234567890) a.n Budi Santoso');
+        ])->assertSessionHas('withdrawal_channel_label', 'Dompet Digital (E-Wallet)');
 
         $approval = $resident->fresh()->withdrawal_approval;
         $this->assertSame('ewallet', $approval['channel']);
@@ -200,12 +206,14 @@ class DisbursementTest extends TestCase
         $this->post('/warga/profil/persetujuan-penarikan', [
             'amount' => 15000,
             'current_pin' => '1234',
+            'withdrawal_key' => self::WITHDRAWAL_KEY,
             'channel' => 'transfer_bank',
         ])->assertSessionHasErrors(['provider', 'account_number', 'account_holder']);
 
         $this->post('/warga/profil/persetujuan-penarikan', [
             'amount' => 15000,
             'current_pin' => '1234',
+            'withdrawal_key' => self::WITHDRAWAL_KEY,
             'channel' => 'ewallet',
         ])->assertSessionHasErrors(['provider', 'account_number', 'account_holder']);
     }
@@ -229,5 +237,23 @@ class DisbursementTest extends TestCase
         $this->assertStringContainsString('Siti%20Aminah', $url);
         $this->assertStringContainsString('75.000', $url);
         $this->assertStringContainsString('Transfer%20BCA', $url);
+    }
+
+    public function test_admin_can_type_the_resident_approval_code_in_lowercase(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $resident->update(['balance' => 50000]);
+        $code = $this->approveWithdrawal($resident, 20000);
+
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())->post('/admin/warga/tarik', [
+            'request_id' => (string) Str::uuid(),
+            'resident_id' => $resident->id,
+            'amount' => 20000,
+            'authorization_code' => strtolower($code),
+            'admin_password' => 'admin123456',
+        ])->assertSessionHas('success', 'Saldo Rp 20.000 ditahan. Konfirmasi setelah dana disalurkan.');
+
+        $this->assertSame(30000, $resident->fresh()->balance);
+        $this->assertSame(Transaction::PAYOUT_PENDING, Transaction::sole()->payout_status);
     }
 }

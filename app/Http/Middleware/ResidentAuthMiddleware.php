@@ -31,9 +31,11 @@ class ResidentAuthMiddleware
 
         $resident = Profile::where('id', $residentId)
             ->where('role', 'resident')
+            ->active()
             ->first();
 
         if (! $resident || ! $resident->tenant_id) {
+            auth()->logout();
             $request->session()->forget('resident_id');
 
             if ($request->expectsJson()) {

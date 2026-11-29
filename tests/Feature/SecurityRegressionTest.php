@@ -153,6 +153,30 @@ class SecurityRegressionTest extends TestCase
         $this->assertSame(1000, $category->fresh()->price_per_unit);
     }
 
+    public function test_admin_cannot_reactivate_another_tenants_resident(): void
+    {
+        [$resident] = $this->otherTenantRecords();
+        $resident->forceFill(['deactivated_at' => now()])->save();
+
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->post("/admin/warga/{$resident->id}/aktifkan")
+            ->assertNotFound();
+
+        $this->assertNotNull($resident->fresh()->deactivated_at);
+    }
+
+    public function test_admin_cannot_anonymize_another_tenants_resident(): void
+    {
+        [$resident] = $this->otherTenantRecords();
+        $resident->forceFill(['balance' => 0, 'deactivated_at' => now()])->save();
+
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->post("/admin/warga/{$resident->id}/anonimkan", ['admin_password' => 'admin123456'])
+            ->assertNotFound();
+
+        $this->assertSame('Nasabah Rahasia RT Lain', $resident->fresh()->full_name);
+    }
+
     public function test_cross_tenant_deposit_and_withdrawal_leave_money_unchanged(): void
     {
         $admin = Profile::where('role', 'admin')->firstOrFail();
@@ -227,5 +251,27 @@ class SecurityRegressionTest extends TestCase
         ]);
 
         return [$resident, $category];
+    }
+
+    #[TestWith(['GET', '/admin/penjualan/bukan-uuid'])]
+    #[TestWith(['GET', '/admin/transaksi/bukan-uuid'])]
+    #[TestWith(['GET', '/admin/warga/bukan-uuid/riwayat'])]
+    #[TestWith(['PUT', '/admin/warga/bukan-uuid'])]
+    #[TestWith(['PUT', '/admin/kategori/bukan-uuid/toggle'])]
+    #[TestWith(['POST', '/admin/petugas/bukan-uuid/reset-password'])]
+    public function test_staff_route_with_a_malformed_id_returns_404(string $method, string $uri): void
+    {
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->call($method, $uri)
+            ->assertNotFound();
+    }
+
+    public function test_resident_receipt_with_a_malformed_id_returns_404(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])
+            ->getJson('/warga/transaksi/bukan-uuid')
+            ->assertNotFound();
     }
 }

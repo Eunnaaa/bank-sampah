@@ -7,7 +7,7 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     <x-alpine />
 </head>
@@ -37,6 +37,11 @@
                     <span><x-icon name="bar-chart" size="18" /></span>
                     <span>Ringkasan</span>
                     @if(request()->routeIs('warga.dashboard'))<i></i>@endif
+                </a>
+                <a href="{{ route('warga.deposits.index') }}" class="{{ request()->routeIs('warga.deposits.*') ? 'active' : '' }}">
+                    <span><x-icon name="package" size="18" /></span>
+                    <span>Ajukan Setoran</span>
+                    @if(request()->routeIs('warga.deposits.*'))<i></i>@endif
                 </a>
                 <a href="{{ route('warga.riwayat') }}" class="{{ request()->routeIs('warga.riwayat') ? 'active' : '' }}">
                     <span><x-icon name="file-text" size="18" /></span>
@@ -143,6 +148,11 @@
         <a href="{{ route('warga.dashboard') }}" class="{{ request()->routeIs('warga.dashboard') ? 'active' : '' }}">
             <x-icon name="bar-chart" size="18" />
             <span>Dashboard</span>
+        </a>
+        <a href="{{ route('warga.deposits.index') }}" class="{{ request()->routeIs('warga.deposits.*') ? 'active' : '' }}">
+            <x-icon name="package" size="18" />
+            <span class="nav-label-desktop">Ajukan Setoran</span>
+            <span class="nav-label-mobile">Setor</span>
         </a>
         <a href="{{ route('warga.riwayat') }}" class="{{ request()->routeIs('warga.riwayat') ? 'active' : '' }}">
             <x-icon name="file-text" size="18" />

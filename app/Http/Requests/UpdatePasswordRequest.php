@@ -26,7 +26,7 @@ class UpdatePasswordRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'string', 'current_password'],
-            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed', 'different:current_password', Rule::notIn(Profile::DEMO_PASSWORDS)],
+            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed', 'different:current_password', 'not_regex:'.Profile::PASSWORD_EDGE_SPACE_PATTERN, Rule::notIn(Profile::DEMO_PASSWORDS)],
         ];
     }
 
@@ -43,6 +43,7 @@ class UpdatePasswordRequest extends FormRequest
             'password.max' => 'Kata sandi baru maksimal 72 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
             'password.different' => 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+            'password.not_regex' => Profile::PASSWORD_EDGE_SPACE_MESSAGE,
             'password.not_in' => 'Kata sandi contoh bawaan tidak boleh dipakai.',
         ];
     }
