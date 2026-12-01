@@ -49,7 +49,7 @@
             </div>
         </article>
         @empty
-        <div style="grid-column: 1 / -1; text-align: center; padding: 40px; background: white; border-radius: 14px; border: 1px solid #e2e8e2; color: #94a3b8;">
+        <div style="grid-column: 1 / -1; text-align: center; padding: 40px; background: white; border-radius: 14px; border: 1px solid #e2e8e2; color: #64748b;">
             <x-icon name="package" size="32" />
             <p style="margin: 8px 0 0;">Belum ada kategori sampah aktif yang terdaftar.</p>
         </div>

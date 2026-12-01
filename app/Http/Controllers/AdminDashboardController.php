@@ -34,6 +34,9 @@ class AdminDashboardController extends Controller
             ->first();
         $totalResidents = (int) ($residentStats->count ?? 0);
         $pendingWithdrawalAmount = (int) Transaction::forTenant($tenantId)->pendingPayout()->sum('total_amount');
+        $stalePayoutCount = auth()->user()->isAdmin()
+            ? Transaction::forTenant($tenantId)->pendingPayout()->where('created_at', '<', now()->subDays(2))->count()
+            : 0;
         $totalSystemBalance = (int) ($residentStats->balance ?? 0) + $pendingWithdrawalAmount;
         $activatedPinsCount = (int) ($residentStats->activated_pins ?? 0);
         $unactivatedPinsCount = $totalResidents - $activatedPinsCount;
@@ -134,6 +137,7 @@ class AdminDashboardController extends Controller
             'totalResidents',
             'totalSystemBalance',
             'pendingWithdrawalAmount',
+            'stalePayoutCount',
             'totalWasteKg',
             'totalWasteLiters',
             'totalWasteUnits',
@@ -165,6 +169,7 @@ class AdminDashboardController extends Controller
         $validated = $request->validate([
             'collection_schedule' => ['nullable', 'string', 'max:255'],
             'next_collection_date' => ['nullable', 'date'],
+            'collection_weekday' => ['nullable', 'integer', 'between:0,6'],
             'collection_note' => ['nullable', 'string', 'max:255'],
         ], [
             'collection_note.max' => 'Catatan posko maksimal 255 karakter.',

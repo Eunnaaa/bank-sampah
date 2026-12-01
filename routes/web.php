@@ -4,7 +4,9 @@ use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\Api\ResidentApiController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BalanceController;
+use App\Http\Controllers\CashBookController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CollectionScheduleController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\OfficerController;
 use App\Http\Controllers\OfftakerSaleController;
@@ -15,6 +17,7 @@ use App\Http\Controllers\ResidentAuthController;
 use App\Http\Controllers\ResidentController;
 use App\Http\Controllers\ResidentDashboardController;
 use App\Http\Controllers\WeighingController;
+use App\Http\Controllers\WithdrawalController;
 use Illuminate\Support\Facades\Route;
 
 // Rute Publik (Identik dengan Web App TanStack Start)
@@ -39,9 +42,9 @@ Route::post('/petugas', [AuthController::class, 'login'])->middleware('throttle:
 
 // Pendaftaran Mandiri (HANYA untuk Nasabah Warga)
 Route::get('/daftar', [AuthController::class, 'showRegister'])->name('register');
-Route::post('/daftar', [AuthController::class, 'register'])->name('register.post')->middleware('throttle:credentials');
+Route::post('/daftar', [AuthController::class, 'register'])->name('register.post')->middleware(['throttle:credentials', 'throttle:registrations']);
 Route::get('/register', [AuthController::class, 'showRegister']);
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:credentials');
+Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:credentials', 'throttle:registrations']);
 
 // Aktivasi & Logout Global
 Route::post('/aktivasi-pin', [AuthController::class, 'activatePin'])->name('activate-pin')->middleware('throttle:credentials');
@@ -70,6 +73,11 @@ Route::prefix('warga')->name('warga.')->group(function () {
         Route::put('/profil', [ResidentDashboardController::class, 'updateProfile'])->name('profil.update')->middleware('throttle:credentials');
         Route::delete('/profil', [ResidentDashboardController::class, 'deactivate'])->name('profil.deactivate')->middleware('throttle:credentials');
         Route::post('/profil/ganti-pin', [ResidentDashboardController::class, 'changePin'])->name('profil.change-pin')->middleware('throttle:credentials');
+        Route::get('/pencairan', [ResidentDashboardController::class, 'pencairan'])->name('withdrawals.index');
+        Route::get('/jadwal', [ResidentDashboardController::class, 'schedules'])->name('schedules.index');
+        Route::get('/pemberitahuan', [ResidentDashboardController::class, 'notifications'])->name('notifications.index');
+        Route::delete('/pencairan/kode', [ResidentDashboardController::class, 'revokeWithdrawalApproval'])->name('withdrawals.revoke');
+        Route::post('/pencairan/sedekah', [ResidentDashboardController::class, 'donate'])->name('donations.store')->middleware('throttle:credentials');
         Route::post('/profil/persetujuan-penarikan', [ResidentDashboardController::class, 'authorizeWithdrawal'])->name('withdrawals.authorize')->middleware('throttle:credentials');
         Route::get('/transaksi/{id}', [ResidentDashboardController::class, 'showTransaction'])->name('transactions.show')->whereUuid('id');
     });
@@ -99,6 +107,13 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
     Route::post('/warga/{id}/tolak', [ResidentController::class, 'rejectRegistration'])->name('residents.reject')->whereUuid('id');
     Route::get('/warga/{id}/riwayat', [ResidentController::class, 'history'])->name('residents.history')->whereUuid('id');
     Route::get('/transaksi/{id}', [WeighingController::class, 'show'])->name('transactions.show')->whereUuid('id');
+    Route::get('/jadwal', [CollectionScheduleController::class, 'index'])->name('schedules.index');
+    Route::post('/jadwal', [CollectionScheduleController::class, 'store'])->name('schedules.store');
+    Route::put('/jadwal/{id}', [CollectionScheduleController::class, 'update'])->name('schedules.update')->whereUuid('id');
+    Route::delete('/jadwal/{id}', [CollectionScheduleController::class, 'destroy'])->name('schedules.destroy')->whereUuid('id');
+    Route::get('/transaksi/{id}/cetak', [WeighingController::class, 'printReceipt'])->name('transactions.print')->whereUuid('id');
+    Route::post('/warga/{id}/kunci-pencairan', [ResidentController::class, 'issueWithdrawalKey'])->name('residents.withdrawal-key')
+        ->whereUuid('id')->middleware(['can:officer-only', 'throttle:credentials']);
 
     // Penjualan ke Pengepul & Gudang Logistik
     Route::get('/penjualan', [OfftakerSaleController::class, 'index'])->name('sales.index');
@@ -113,6 +128,7 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
         Route::post('/petugas', [OfficerController::class, 'store'])->name('officers.store');
         Route::post('/petugas/{id}/reset-password', [OfficerController::class, 'resetPassword'])->name('officers.reset-password')->whereUuid('id');
         Route::post('/petugas/{id}/nonaktifkan', [OfficerController::class, 'deactivate'])->name('officers.deactivate')->whereUuid('id');
+        Route::post('/petugas/{id}/aktifkan', [OfficerController::class, 'reactivate'])->name('officers.reactivate')->whereUuid('id');
         Route::delete('/petugas/{id}', [OfficerController::class, 'destroy'])->name('officers.destroy')->whereUuid('id');
 
         Route::put('/warga/{id}', [ResidentController::class, 'update'])->name('residents.update')->whereUuid('id');
@@ -121,10 +137,20 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
         Route::post('/warga/{id}/aktifkan', [ResidentController::class, 'reactivate'])->name('residents.reactivate')->whereUuid('id');
         Route::post('/warga/{id}/anonimkan', [ResidentController::class, 'anonymize'])->name('residents.anonymize')->whereUuid('id')->middleware('throttle:credentials');
         Route::post('/warga/tarik', [ResidentController::class, 'withdraw'])->name('residents.withdraw')->middleware('throttle:withdrawals');
+        Route::get('/pencairan', [WithdrawalController::class, 'index'])->name('withdrawals.index');
+        Route::put('/pencairan/aturan', [WithdrawalController::class, 'updateLimits'])->name('withdrawals.limits');
+        Route::post('/pencairan/{id}/koreksi', [WithdrawalController::class, 'reverse'])->name('withdrawals.reverse')->whereUuid('id')->middleware('throttle:withdrawals');
+        Route::get('/kas', [CashBookController::class, 'index'])->name('cash.index');
+        Route::post('/kas', [CashBookController::class, 'store'])->name('cash.store');
+        Route::get('/laporan/export-csv', [ReportController::class, 'exportCsv'])->name('reports.export-csv');
+        Route::get('/laporan/export-ledger', [ReportController::class, 'exportLedger'])->name('reports.export-ledger');
+        Route::get('/laporan/export-pdf', [ReportController::class, 'exportPdf'])->name('reports.export-pdf');
+        Route::get('/laporan/export-ledger-pdf', [ReportController::class, 'exportLedgerPdf'])->name('reports.export-ledger-pdf');
         Route::post('/pencairan/{id}/status', [ResidentController::class, 'resolveWithdrawal'])->name('withdrawals.resolve')->whereUuid('id');
         Route::get('/setoran/{id}/koreksi', [WeighingController::class, 'showReversal'])->name('deposits.reversal.show')->whereUuid('id');
         Route::post('/setoran/{id}/koreksi', [WeighingController::class, 'reverse'])->name('deposits.reversal.store')->whereUuid('id');
         Route::post('/penjualan/{id}/koreksi', [OfftakerSaleController::class, 'reverse'])->name('sales.reverse')->whereUuid('id');
+        Route::post('/gudang/opname', [OfftakerSaleController::class, 'recordStockCount'])->name('stock-adjustments.store');
         Route::post('/jadwal-operasional', [AdminDashboardController::class, 'updateSchedule'])->name('schedule.update');
         Route::post('/kategori', [CategoryController::class, 'store'])->name('categories.store');
         Route::put('/kategori/{id}', [CategoryController::class, 'update'])->name('categories.update')->whereUuid('id');
@@ -135,10 +161,6 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
 
     Route::get('/kategori', [CategoryController::class, 'index'])->name('categories.index');
     Route::get('/laporan', [ReportController::class, 'index'])->name('reports.index');
-    Route::get('/laporan/export-csv', [ReportController::class, 'exportCsv'])->name('reports.export-csv');
-    Route::get('/laporan/export-ledger', [ReportController::class, 'exportLedger'])->name('reports.export-ledger');
-    Route::get('/laporan/export-pdf', [ReportController::class, 'exportPdf'])->name('reports.export-pdf');
-    Route::get('/laporan/export-ledger-pdf', [ReportController::class, 'exportLedgerPdf'])->name('reports.export-ledger-pdf');
     Route::get('/audit-log', [ReportController::class, 'auditLog'])->name('audit-log.index');
     Route::get('/bantuan', [HelpController::class, 'index'])->name('help.index');
     Route::get('/akun/kata-sandi', [PasswordController::class, 'edit'])->name('password.edit');

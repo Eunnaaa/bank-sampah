@@ -114,6 +114,11 @@
                                 @csrf
                                 <button type="submit" class="secondary-button">Nonaktifkan</button>
                             </form>
+                            @else
+                            <form action="{{ route('admin.officers.reactivate', $officer->id) }}" method="POST">
+                                @csrf
+                                <button type="submit" class="primary-button">Aktifkan Kembali</button>
+                            </form>
                             @endunless
 
                             @if(!$officer->officer_transactions_count && !$officer->officer_sales_exists)

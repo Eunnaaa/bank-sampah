@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transaction extends Model
@@ -34,6 +35,7 @@ class Transaction extends Model
         'resident_id', 'officer_id', 'type', 'total_amount', 'notes',
         'request_id', 'request_hash', 'balance_after', 'receipt_snapshot', 'reversal_of_id',
         'resident_approved_at', 'payout_status', 'payout_channel', 'payout_destination', 'payout_paid_at',
+        'payout_resolved_by', 'payout_cancelled_at', 'payout_cancellation_reason',
     ];
 
     protected $hidden = ['request_hash', 'payout_destination', 'receipt_snapshot'];
@@ -44,6 +46,7 @@ class Transaction extends Model
         'receipt_snapshot' => 'array',
         'resident_approved_at' => 'datetime',
         'payout_paid_at' => 'datetime',
+        'payout_cancelled_at' => 'datetime',
         'payout_destination' => 'encrypted',
     ];
 
@@ -96,6 +99,35 @@ class Transaction extends Model
             && str_starts_with($value ?? '', 'Pencairan saldo tabungan sampah (')
                 ? 'Pencairan saldo tabungan sampah'
                 : $value);
+    }
+
+    public function payoutStatusLabel(): string
+    {
+        if ($this->reversal_of_id !== null) {
+            return 'Koreksi Pencairan';
+        }
+
+        return match ($this->payout_status) {
+            self::PAYOUT_PENDING => 'Menunggu Penyaluran',
+            self::PAYOUT_CANCELLED => 'Dibatalkan',
+            default => 'Disalurkan',
+        };
+    }
+
+    /**
+     * Lama pencairan menunggu sejak saldo ditahan sampai diselesaikan, atau sampai sekarang jika masih menunggu.
+     * Pencairan lama yang tidak menyimpan waktu penyelesaian menghasilkan null.
+     */
+    public function payoutWaitingTime(): ?string
+    {
+        $end = match ($this->payout_status) {
+            self::PAYOUT_PENDING => now(),
+            self::PAYOUT_PAID => $this->payout_paid_at,
+            self::PAYOUT_CANCELLED => $this->payout_cancelled_at,
+            default => null,
+        };
+
+        return $end ? $this->created_at->diffForHumans($end, CarbonInterface::DIFF_ABSOLUTE, parts: 2) : null;
     }
 
     public function withdrawalChannel(): string
@@ -204,6 +236,11 @@ class Transaction extends Model
     public function officer()
     {
         return $this->belongsTo(Profile::class, 'officer_id');
+    }
+
+    public function resolver(): BelongsTo
+    {
+        return $this->belongsTo(Profile::class, 'payout_resolved_by');
     }
 
     public function items()

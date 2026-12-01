@@ -156,6 +156,17 @@ class ReportExportTest extends TestCase
         $this->assertStringContainsString('Bambang Hardyansyah', $text);
     }
 
+    public function test_ledger_pdf_transliterates_accented_names_instead_of_dropping_letters(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $resident->update(['full_name' => 'José Núñez Ştefan']);
+        Transaction::create(['resident_id' => $resident->id, 'officer_id' => $this->admin->id, 'type' => 'deposit', 'total_amount' => 1000]);
+
+        $text = implode(' ', $this->pdfTexts($this->actingAs($this->admin)->get('/admin/laporan/export-ledger-pdf?period=all')->assertOk()->getContent()));
+
+        $this->assertStringContainsString('Jose Nunez Stefan', $text);
+    }
+
     private function recordCorrectedDeposit(\DateTimeInterface $originalCreatedAt): WasteCategory
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();

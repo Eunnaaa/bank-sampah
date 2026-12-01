@@ -41,7 +41,9 @@
                     <th style="padding: 12px 16px;">Aksi</th>
                     <th style="padding: 12px 16px;">Target</th>
                     <th style="padding: 12px 16px;">Detail Keterangan</th>
+                    @can('admin-only')
                     <th style="padding: 12px 16px;">Alamat IP</th>
+                    @endcan
                 </tr>
             </thead>
             <tbody>
@@ -74,13 +76,15 @@
                     <td style="padding: 12px 16px; color: #334155;">
                         {{ $log->details }}
                     </td>
+                    @can('admin-only')
                     <td style="padding: 12px 16px; color: #64748b; font-size: 0.85rem; font-family: monospace;">
-                        {{ $log->ip_address ?? '127.0.0.1' }}
+                        {{ $log->ip_address ?? '-' }}
                     </td>
+                    @endcan
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" style="padding: 30px; text-align: center; color: #888;">
+                    <td colspan="{{ auth()->user()->isAdmin() ? 6 : 5 }}" style="padding: 30px; text-align: center; color: #888;">
                         Belum ada data log audit yang tercatat.
                     </td>
                 </tr>

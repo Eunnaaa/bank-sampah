@@ -31,6 +31,59 @@
     @endif
 
     <!-- 2. Ringkasan Metrik Gudang & Keuangan B2B -->
+    @can('admin-only')
+    <section class="table-card" aria-labelledby="stock-count-heading" style="margin-bottom: 24px; padding: 18px;">
+        <h2 id="stock-count-heading" style="margin: 0 0 6px; font-size: 1.05rem;">Stok Opname</h2>
+        <p style="margin: 0 0 12px; color: #5d6b63; font-size: 0.88rem;">Timbang ulang isi gudang, lalu catat beratnya. Susut dihapus dari stok paling lama beserta nilai modalnya. Kelebihan stok masuk tanpa modal.</p>
+        <form method="POST" action="{{ route('admin.stock-adjustments.store') }}" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
+            @csrf
+            <div class="form-group" style="flex: 1 1 220px;">
+                <label for="count-category">Komoditas</label>
+                <select id="count-category" name="category_id" class="calc-select" required style="height: 44px; width: 100%;">
+                    @foreach($inventorySummary as $item)
+                        <option value="{{ $item['category_id'] }}" @selected(old('category_id') === $item['category_id'])>{{ $item['name'] }} (sistem: {{ number_format($item['stock_weight'], 2, ',', '.') }} {{ $item['unit'] }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group" style="flex: 0 1 170px;">
+                <label for="count-weight">Berat hasil hitung</label>
+                <input id="count-weight" type="number" name="counted_weight" min="0" step="0.01" class="calc-input" value="{{ old('counted_weight') }}" required>
+            </div>
+            <div class="form-group" style="flex: 2 1 240px;">
+                <label for="count-reason">Alasan selisih</label>
+                <input id="count-reason" type="text" name="reason" maxlength="255" class="calc-input" value="{{ old('reason') }}" placeholder="Contoh: kardus menyusut setelah kering" required>
+            </div>
+            <button type="submit" class="primary-button" style="height: 44px;">Catat Opname</button>
+        </form>
+        @if($adjustments->isNotEmpty())
+            <div style="overflow-x: auto; margin-top: 16px;">
+                <table class="admin-table" style="width: 100%; border-collapse: collapse;">
+                    <thead><tr>
+                        <th style="padding: 8px 10px; text-align: left;">Waktu</th>
+                        <th style="padding: 8px 10px; text-align: left;">Komoditas</th>
+                        <th style="padding: 8px 10px; text-align: left;">Sistem → Fisik</th>
+                        <th style="padding: 8px 10px; text-align: left;">Selisih</th>
+                        <th style="padding: 8px 10px; text-align: left;">Nilai Susut</th>
+                        <th style="padding: 8px 10px; text-align: left;">Alasan</th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach($adjustments as $adjustment)
+                            <tr style="border-top: 1px solid #e5e9e5;">
+                                <td style="padding: 8px 10px; white-space: nowrap;">{{ $adjustment->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}<small style="display: block; color: #5d6b63;">{{ $adjustment->officer?->full_name ?? 'Pengurus' }}</small></td>
+                                <td style="padding: 8px 10px;">{{ $adjustment->category?->name }}</td>
+                                <td style="padding: 8px 10px; white-space: nowrap;">{{ number_format((float) $adjustment->system_weight, 2, ',', '.') }} → {{ number_format((float) $adjustment->counted_weight, 2, ',', '.') }} {{ $adjustment->category?->unit }}</td>
+                                <td style="padding: 8px 10px; color: {{ $adjustment->weight < 0 ? '#8f2d1c' : '#1f6b4a' }};">{{ number_format((float) $adjustment->weight, 2, ',', '.') }}</td>
+                                <td style="padding: 8px 10px;">Rp {{ number_format($adjustment->cost_value, 0, ',', '.') }}</td>
+                                <td style="padding: 8px 10px;">{{ $adjustment->reason }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
+    @endcan
+
     <section class="metric-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
         <article class="metric-card">
             <div class="metric-topline">
@@ -105,6 +158,7 @@
                         <th style="padding: 10px 12px;">Komoditas</th>
                         <th style="padding: 10px 12px;">Total Masuk (Warga)</th>
                         <th style="padding: 10px 12px;">Total Terjual (Pengepul)</th>
+                        <th style="padding: 10px 12px;">Opname</th>
                         <th style="padding: 10px 12px;">Stok di Gudang</th>
                         <th style="padding: 10px 12px;">Tarif Beli Warga</th>
                         <th style="padding: 10px 12px;">Estimasi Nilai Stok</th>
@@ -123,6 +177,9 @@
                         </td>
                         <td style="padding: 12px; color: #b91c1c; font-weight: 600;">
                             -{{ number_format($item['out_weight'], 1, ',', '.') }} {{ $item['unit'] }}
+                        </td>
+                        <td style="padding: 12px; color: {{ $item['adjustment_weight'] < 0 ? '#8f2d1c' : '#1f6b4a' }};">
+                            {{ $item['adjustment_weight'] == 0 ? '-' : number_format($item['adjustment_weight'], 2, ',', '.').' '.$item['unit'] }}
                         </td>
                         <td style="padding: 12px;">
                             <strong style="font-size: 15px; color: {{ $item['stock_weight'] > 0 ? '#173f35' : '#94a3b8' }};">
@@ -155,7 +212,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" style="padding: 24px; text-align: center; color: #94a3b8;">
+                        <td colspan="8" style="padding: 24px; text-align: center; color: #64748b;">
                             Belum ada data komoditas.
                         </td>
                     </tr>
@@ -229,7 +286,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="8" style="padding: 32px; text-align: center; color: #94a3b8;">
+                        <td colspan="8" style="padding: 32px; text-align: center; color: #64748b;">
                             Belum ada riwayat penjualan sampah ke pengepul.
                         </td>
                     </tr>

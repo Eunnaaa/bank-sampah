@@ -12,6 +12,7 @@ use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use App\Notifications\ResidentActivityNotification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -76,6 +77,13 @@ class WeighingController extends Controller
             'success' => true,
             'data' => $data,
         ]);
+    }
+
+    public function printReceipt(string $id): View
+    {
+        $tx = Transaction::forTenant(auth()->user()->tenant_id)->posted()->with(['resident', 'officer', 'items.category'])->findOrFail($id);
+
+        return view('admin.struk-cetak', ['receipt' => $tx->receiptData(), 'tenant' => auth()->user()->tenant]);
     }
 
     public function store(StoreWeighingRequest $request, RecordDepositAction $action)
@@ -154,6 +162,9 @@ class WeighingController extends Controller
                 'details' => "Menolak pengajuan setoran {$depositRequest->resident?->full_name}. Alasan: {$validated['reason']}",
                 'ip_address' => $request->ip(),
             ]);
+
+            $depositRequest->resident?->notify(new ResidentActivityNotification('Pengajuan setoran ditolak',
+                "Alasan dari petugas: {$validated['reason']}", route('warga.deposits.index')));
 
             return back()->with('success', "Pengajuan setoran {$depositRequest->resident?->full_name} ditolak.");
         });

@@ -10,7 +10,7 @@
         </div>
     </div>
 
-    <div class="profil-split-grid" style="display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 24px; margin-top: 20px; align-items: start;">
+    <div class="profil-split-grid" style="margin-top: 20px; align-items: start;">
         @if($pendingRequest)
             <section aria-labelledby="pending-request-title" style="background: #ffffff; border: 1px solid #fde68a; border-radius: 18px; box-shadow: 0 4px 18px rgba(16, 56, 45, 0.04); padding: 22px;">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">

@@ -17,9 +17,27 @@ Siapkan basis data PostgreSQL terpisah bernama `bank_sampah_testing` dengan akun
 
 Untuk instalasi produksi, gunakan basis data operasional tersendiri, `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_URL` yang memakai HTTPS. Cookie sesi otomatis hanya dikirim lewat HTTPS di produksi. Jika aplikasi berada di belakang proxy atau load balancer, isi `TRUSTED_PROXIES` dengan alamat proxy tersebut agar pembatasan percobaan login dan log audit memakai IP pengguna yang sebenarnya. Pertahankan `APP_KEY` saat memperbarui aplikasi agar data pencairan yang terenkripsi tetap terbaca.
 
+Isi `SESSION_ENCRYPT=true` agar kode persetujuan dan kunci pencairan yang sempat disimpan di sesi tidak tersimpan sebagai teks biasa di tabel `sessions`. Gunakan `LOG_LEVEL=warning` atau lebih tinggi di produksi. Jika `APP_KEY` harus diganti, pindahkan kunci lama ke `APP_PREVIOUS_KEYS` agar data terenkripsi yang sudah ada tetap terbaca. Alpine.js dan huruf disajikan dari `public/js` dan `public/fonts`, jadi peramban warga tidak perlu menghubungi CDN pihak ketiga.
+
+## Akun pengurus
+
+Jika pengurus lupa kata sandi atau tidak bisa masuk, operator menjalankan `php artisan bank-sampah:reset-admin-password NOMOR_WHATSAPP` secara interaktif. Semua sesi pengurus tersebut dikeluarkan. Untuk menambah pengurus kedua atau pengganti, jalankan `php artisan bank-sampah:add-admin`. Kedua perintah tercatat di log audit.
+
+## Operasional bank sampah
+
+- **Stok opname**: di menu Gudang & Pengepul, pengurus mencatat berat hasil timbang ulang. Susut dihapus dari stok paling lama beserta nilai modalnya. Kelebihan stok masuk tanpa modal.
+- **Buku Kas RT**: kas fisik dihitung dari penjualan ke pengepul dan pemasukan manual, dikurangi pencairan yang disalurkan dan biaya operasional. Halaman ini juga menunjukkan titipan warga dan dana bebas RT.
+- **Tabungan Hari Raya** hanya dapat dicairkan pada periode yang dibuka pengurus di menu Pencairan. Warga bertabungan **Sedekah** dapat menyedekahkan saldonya ke kas RT dengan PIN.
+- **Perangkat pos**: centang "Perangkat bersama" saat masuk agar sesi warga keluar otomatis setelah 3 menit tidak aktif. Struk setoran dan bukti pencairan dapat dicetak dari panel.
+- **RT baru**: jalankan `php artisan bank-sampah:add-tenant` untuk membuat bank sampah RT lain beserta pengurus pertamanya.
+
 ## Otorisasi pencairan
 
-Operator yang memiliki akses terminal dan terpisah dari pengurus pencairan memverifikasi identitas warga secara langsung. Jalankan `php artisan bank-sampah:issue-withdrawal-key UUID_WARGA` dan serahkan kunci yang ditampilkan sekali itu langsung kepada warga. Gunakan proses yang sama untuk mengganti kunci yang hilang. PIN dan kunci pencairan sama-sama diperlukan untuk membuat kode persetujuan.
+Petugas memverifikasi identitas warga secara langsung, lalu menerbitkan kunci pencairan dari menu Warga di panel dengan tombol *Terbitkan Kunci* (atau *Ganti Kunci* untuk kunci yang hilang). Hanya akun petugas yang dapat menerbitkan kunci. Pengurus bisa mengatur ulang PIN warga, jadi pemisahan ini memastikan pencairan selalu melibatkan dua orang. Kunci ditampilkan sekali dan harus diserahkan langsung kepada warga. PIN dan kunci pencairan sama-sama diperlukan untuk membuat kode persetujuan.
+
+Untuk RT yang belum memiliki petugas, operator dengan akses terminal dapat menjalankan `php artisan bank-sampah:issue-withdrawal-key UUID_WARGA`.
+
+Pengurus memproses pencairan di menu Pencairan: menyalurkan atau membatalkan dana yang ditahan (pembatalan wajib disertai alasan yang terlihat oleh warga), menelusuri riwayat, dan mengatur nominal minimum serta batas harian per warga.
 
 Jalankan `php artisan schedule:run` setiap menit melalui penjadwal server agar persetujuan kedaluwarsa dibersihkan. Saat memperbarui instalasi lama, migrasi membatalkan kode persetujuan yang belum dipakai. Pencairan yang sudah dicatat tetap dapat ditinjau di panel pengurus.
 

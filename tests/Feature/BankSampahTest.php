@@ -194,7 +194,6 @@ class BankSampahTest extends TestCase
             'rt' => '05',
             'rw' => '08',
             'house_number' => 'Blok E No. 01',
-            'pin' => '1122',
         ]);
         $createResp->assertStatus(200);
         $residentId = $createResp->json('data.id');
@@ -210,14 +209,12 @@ class BankSampahTest extends TestCase
         $updateResp->assertSessionHas('success');
 
         // 3. Reset PIN oleh Admin
-        $resetResp = $this->post("/admin/warga/{$residentId}/reset-pin", [
-            'new_pin' => '9999',
-        ]);
-        $resetResp->assertSessionHas('success');
+        $resetResp = $this->post("/admin/warga/{$residentId}/reset-pin");
+        $resetResp->assertSessionHas('success')->assertSessionHas('activation_url');
 
         $updatedResident = Profile::findOrFail($residentId);
         $this->assertEquals('Warga Baru Diperbarui', $updatedResident->full_name);
-        $this->assertTrue(Hash::check('9999', $updatedResident->pin_hash));
+        $this->assertNull($updatedResident->pin_hash);
 
         // 4. Cek Riwayat Mutasi Nasabah Endpoint
         $historyResp = $this->getJson("/admin/warga/{$residentId}/riwayat");

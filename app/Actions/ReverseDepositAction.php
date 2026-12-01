@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use App\Notifications\ResidentActivityNotification;
 use App\Services\InventoryService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -77,6 +78,9 @@ class ReverseDepositAction
                 'details' => "Koreksi setoran {$original->id}. Alasan: {$reason}",
                 'ip_address' => request()->ip(),
             ]);
+
+            $resident->notify(new ResidentActivityNotification('Setoran dikoreksi',
+                'Setoran Rp '.number_format($original->total_amount, 0, ',', '.')." dibatalkan pengurus. Alasan: {$reason}", route('warga.riwayat')));
 
             return $reversal;
         });

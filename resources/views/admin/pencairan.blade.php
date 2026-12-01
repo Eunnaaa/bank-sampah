@@ -1,0 +1,185 @@
+@extends('layouts.admin')
+
+@section('admin_content')
+<div class="withdrawals-page">
+    <div class="page-header">
+        <div>
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                <span style="font-size: 11px; font-weight: 800; color: #8f2d1c; background: #fbe9e4; padding: 2px 8px; border-radius: 6px;">
+                    PENCAIRAN SALDO · RT {{ $tenant->rt }} / RW {{ $tenant->rw }}
+                </span>
+            </div>
+            <h1>Pencairan Saldo Warga</h1>
+            <p>Salurkan dana yang sudah ditahan, batalkan pencairan yang gagal, dan telusuri riwayat pencairan beserta siapa yang memprosesnya.</p>
+        </div>
+        <a href="{{ route('admin.residents.index') }}" class="secondary-button">Proses Pencairan Baru di Menu Warga</a>
+    </div>
+
+    @if(session('withdrawal_receipt'))
+        <section class="alert alert-success" aria-label="Bukti pencairan" style="background: #f0fdf4; border-left: 4px solid #16a34a; padding: 18px; border-radius: 12px; margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px;">
+                <div>
+                    <h3 style="margin: 0 0 8px; color: #166534; font-size: 1.15rem; font-weight: 700;">Bukti Pencairan</h3>
+                    <p style="margin: 4px 0;">ID transaksi: <strong>{{ session('withdrawal_receipt.id') }}</strong></p>
+                    <p style="margin: 4px 0;">Nasabah: {{ session('withdrawal_receipt.residentName') }} · Rp {{ number_format(session('withdrawal_receipt.totalAmount'), 0, ',', '.') }}</p>
+                    <p style="margin: 4px 0;">Metode Penyaluran: <strong>{{ session('withdrawal_receipt.channelLabel', 'Tunai di Posko RT') }}</strong></p>
+                    <p style="margin: 4px 0;">Sisa saldo: Rp {{ number_format(session('withdrawal_receipt.newBalance'), 0, ',', '.') }}</p>
+                    <p style="margin: 4px 0;">Persetujuan warga: {{ \Carbon\CarbonImmutable::parse(session('withdrawal_receipt.residentApprovedAt'))->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i') }}</p>
+                    <p style="margin: 4px 0;">Disalurkan: {{ session('withdrawal_receipt.date') }} · Oleh {{ session('withdrawal_receipt.officerName') }}</p>
+                    <p style="margin: 6px 0 0; font-size: 0.85rem; color: #15803d;">Dana telah disalurkan. Simpan ID transaksi sebagai referensi.</p>
+                </div>
+
+                <a href="{{ route('admin.transactions.print', session('withdrawal_receipt.id')) }}" target="_blank" rel="noopener" class="secondary-button" style="align-self: center;">Cetak Bukti</a>
+                @if(!empty(session('withdrawal_receipt.whatsappUrl')))
+                    <div style="align-self: center;">
+                        <a href="{{ session('withdrawal_receipt.whatsappUrl') }}" target="_blank" rel="noopener noreferrer" class="primary-button" style="display: inline-flex; align-items: center; gap: 8px; background: #25d366; border-color: #25d366; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 10px; font-weight: 700; box-shadow: 0 4px 12px rgba(37, 211, 102, 0.25);">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                            </svg>
+                            Kirim Bukti via WhatsApp
+                        </a>
+                    </div>
+                @endif
+            </div>
+        </section>
+    @endif
+
+    <section class="table-card" aria-labelledby="pending-payouts-heading" style="margin-bottom: 20px; padding: 16px;">
+        <h2 id="pending-payouts-heading" style="margin-top: 0;">Pencairan Menunggu Penyaluran</h2>
+        <p>Gunakan ID transaksi sebagai acuan. Konfirmasi hanya setelah dana diterima atau transfer berhasil. Pembatalan mengembalikan saldo ke warga dan alasannya terlihat oleh warga.</p>
+        @forelse($pendingPayouts as $payout)
+            <article class="alert" aria-labelledby="payout-{{ $payout->id }}" style="margin-bottom: 12px;">
+                <h3 id="payout-{{ $payout->id }}" style="margin: 0 0 4px;">{{ $payout->resident->full_name }} · Rp {{ number_format($payout->total_amount, 0, ',', '.') }}</h3>
+                <p style="margin: 0 0 4px;">{{ $payout->payout_destination ?? $payout->withdrawalChannelLabel() }} · ID {{ $payout->id }}</p>
+                <p style="margin: 0 0 10px; color: #5d6b63; font-size: 0.85rem;">
+                    Ditahan {{ $payout->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}
+                    oleh {{ $payout->officer?->full_name ?? 'Pengurus RT' }} · menunggu {{ $payout->payoutWaitingTime() }}
+                </p>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                    <form method="POST" action="{{ route('admin.withdrawals.resolve', $payout->id) }}">
+                        @csrf
+                        <button type="submit" name="status" value="paid" class="primary-button">Konfirmasi Dana Disalurkan</button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.withdrawals.resolve', $payout->id) }}" style="display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 320px;">
+                        @csrf
+                        <input type="hidden" name="status" value="cancelled">
+                        <input type="text" name="reason" class="calc-input" maxlength="255" required placeholder="Alasan pembatalan" aria-label="Alasan membatalkan pencairan {{ $payout->resident->full_name }}" style="flex: 1 1 200px; height: 40px;">
+                        <button type="submit" class="secondary-button">Batalkan dan Kembalikan Saldo</button>
+                    </form>
+                </div>
+            </article>
+        @empty
+            <p style="color: #5d6b63; margin: 0;">Tidak ada pencairan yang menunggu penyaluran.</p>
+        @endforelse
+        @if($pendingPayouts->hasPages())
+            {{ $pendingPayouts->links() }}
+        @endif
+    </section>
+
+    <section class="table-card" aria-labelledby="withdrawal-limits-heading" style="margin-bottom: 20px; padding: 16px;">
+        <h2 id="withdrawal-limits-heading" style="margin-top: 0;">Aturan Pencairan RT</h2>
+        <p style="margin-top: 0;">Batas dicek saat warga membuat kode dan saat saldo ditahan. Kosongkan kolom untuk tanpa batas. Warga tetap boleh mencairkan seluruh sisa saldonya walau di bawah minimum. Warga bertabungan Hari Raya hanya bisa mencairkan di antara dua tanggal Hari Raya. Kosongkan keduanya untuk menutup pencairan Tabungan Hari Raya.</p>
+        <form method="POST" action="{{ route('admin.withdrawals.limits') }}" style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;">
+            @csrf
+            @method('PUT')
+            <div class="form-group" style="flex: 1 1 200px;">
+                <label for="withdrawal-min-amount">Nominal minimum per pencairan (Rp)</label>
+                <input id="withdrawal-min-amount" type="number" name="withdrawal_min_amount" min="1" step="1" class="calc-input" value="{{ old('withdrawal_min_amount', $tenant->withdrawal_min_amount) }}" placeholder="Tanpa minimum">
+            </div>
+            <div class="form-group" style="flex: 1 1 200px;">
+                <label for="withdrawal-daily-limit">Batas total per warga per hari (Rp)</label>
+                <input id="withdrawal-daily-limit" type="number" name="withdrawal_daily_limit" min="1" step="1" class="calc-input" value="{{ old('withdrawal_daily_limit', $tenant->withdrawal_daily_limit) }}" placeholder="Tanpa batas harian">
+            </div>
+            <div class="form-group" style="flex: 1 1 200px;">
+                <label for="eid-opens">Tabungan Hari Raya dibuka</label>
+                <input id="eid-opens" type="date" name="eid_withdrawal_opens_on" class="calc-input" value="{{ old('eid_withdrawal_opens_on', $tenant->eid_withdrawal_opens_on?->toDateString()) }}">
+            </div>
+            <div class="form-group" style="flex: 1 1 200px;">
+                <label for="eid-closes">Tabungan Hari Raya ditutup</label>
+                <input id="eid-closes" type="date" name="eid_withdrawal_closes_on" class="calc-input" value="{{ old('eid_withdrawal_closes_on', $tenant->eid_withdrawal_closes_on?->toDateString()) }}">
+            </div>
+            <button type="submit" class="primary-button">Simpan Aturan</button>
+        </form>
+    </section>
+
+    <section class="table-card" aria-labelledby="withdrawal-history-heading" style="padding: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
+            <h2 id="withdrawal-history-heading" style="margin: 0;">Riwayat Pencairan</h2>
+            <form action="{{ route('admin.withdrawals.index') }}" method="GET" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <select name="status" class="calc-select" aria-label="Status pencairan" style="height: 40px; width: auto;">
+                    <option value="all" @selected($status === 'all')>Semua Status</option>
+                    <option value="paid" @selected($status === 'paid')>Disalurkan</option>
+                    <option value="cancelled" @selected($status === 'cancelled')>Dibatalkan</option>
+                </select>
+                <input type="text" name="q" value="{{ $search }}" class="calc-input" placeholder="Cari nama warga..." aria-label="Cari nama warga" style="height: 40px; width: 200px;">
+                <button type="submit" class="secondary-button">Filter</button>
+            </form>
+        </div>
+        <div style="overflow-x: auto;">
+            <table class="admin-table" style="width: 100%; border-collapse: collapse;">
+                <thead>
+                    <tr>
+                        <th style="text-align: left; padding: 10px 12px;">Ditahan</th>
+                        <th style="text-align: left; padding: 10px 12px;">Warga</th>
+                        <th style="text-align: left; padding: 10px 12px;">Nominal</th>
+                        <th style="text-align: left; padding: 10px 12px;">Status</th>
+                        <th style="text-align: left; padding: 10px 12px;">Diproses</th>
+                        <th style="text-align: left; padding: 10px 12px;">Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($history as $withdrawal)
+                        @php($cancelled = $withdrawal->payout_status === \App\Models\Transaction::PAYOUT_CANCELLED)
+                        <tr style="border-top: 1px solid #e5e9e5;">
+                            <td style="padding: 10px 12px; white-space: nowrap;">{{ $withdrawal->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}</td>
+                            <td style="padding: 10px 12px;">
+                                <strong>{{ $withdrawal->resident->full_name }}</strong>
+                                <small style="display: block; color: #5d6b63;">{{ $withdrawal->resident->house_number }}</small>
+                            </td>
+                            <td style="padding: 10px 12px;">
+                                <strong style="white-space: nowrap;">Rp {{ number_format($withdrawal->total_amount, 0, ',', '.') }}</strong>
+                                <small style="display: block; color: #5d6b63;">{{ $withdrawal->withdrawalChannelLabel() }}</small>
+                            </td>
+                            <td style="padding: 10px 12px;">
+                                <span style="font-size: 0.78rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; {{ $cancelled ? 'color: #8f2d1c; background: #fbe9e4;' : 'color: #1f6b4a; background: #e7f5ec;' }}">{{ $withdrawal->payoutStatusLabel() }}</span>
+                            </td>
+                            <td style="padding: 10px 12px; font-size: 0.85rem;">
+                                Ditahan oleh {{ $withdrawal->officer?->full_name ?? 'Pengurus RT' }}
+                                @if($withdrawal->resolver)
+                                    <small style="display: block; color: #5d6b63;">
+                                        {{ $cancelled ? 'Dibatalkan' : 'Disalurkan' }} oleh {{ $withdrawal->resolver->full_name }}
+                                        @if($withdrawal->payoutWaitingTime()) · setelah {{ $withdrawal->payoutWaitingTime() }} @endif
+                                    </small>
+                                @endif
+                            </td>
+                            <td style="padding: 10px 12px; font-size: 0.85rem;">
+                                {{ $cancelled ? ($withdrawal->payout_cancellation_reason ?? 'Tanpa alasan tercatat') : ($withdrawal->notes ?? '-') }}
+                                @if($withdrawal->payout_status === \App\Models\Transaction::PAYOUT_PAID && $withdrawal->payout_channel !== 'sedekah')
+                                    @if($withdrawal->reversal_exists)
+                                        <small style="display: block; color: #7a4b0c;">Sudah dikoreksi</small>
+                                    @else
+                                        <details style="margin-top: 6px;">
+                                            <summary style="cursor: pointer; color: #8f2d1c;">Koreksi</summary>
+                                            <form method="POST" action="{{ route('admin.withdrawals.reverse', $withdrawal->id) }}" style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;" onsubmit="return confirm('Kembalikan Rp {{ number_format($withdrawal->total_amount, 0, ',', '.') }} ke saldo warga?')">
+                                                @csrf
+                                                <input type="text" name="reason" class="calc-input" maxlength="255" required placeholder="Alasan koreksi" aria-label="Alasan koreksi pencairan">
+                                                <input type="password" name="admin_password" class="calc-input" required placeholder="Kata sandi pengurus" aria-label="Kata sandi pengurus" autocomplete="current-password">
+                                                <button type="submit" class="secondary-button">Kembalikan ke Saldo Warga</button>
+                                            </form>
+                                        </details>
+                                    @endif
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" style="padding: 18px 12px; text-align: center; color: #5d6b63;">Belum ada riwayat pencairan untuk filter ini.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if($history->hasPages())
+            {{ $history->links() }}
+        @endif
+    </section>
+</div>
+@endsection

@@ -131,16 +131,20 @@ class AuditRegressionTest extends TestCase
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-            ->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
+            ->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'")
+            ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
             ->assertHeaderMissing('Strict-Transport-Security');
     }
 
-    public function test_alpine_is_loaded_from_a_pinned_version_with_an_integrity_hash(): void
+    public function test_alpine_and_fonts_are_served_locally_from_a_pinned_version(): void
     {
         $this->get('/login')
             ->assertOk()
-            ->assertSee('alpinejs@3.17.5/dist/cdn.min.js" integrity="sha384-', false)
-            ->assertDontSee('alpinejs@3.x.x', false);
+            ->assertSee('js/alpine-3.17.5.min.js" integrity="sha384-', false)
+            ->assertSee('css/fonts.css', false)
+            ->assertDontSee('cdn.jsdelivr.net', false)
+            ->assertDontSee('fonts.googleapis.com', false);
+        $this->assertFileExists(public_path('js/alpine-3.17.5.min.js'));
     }
 
     public function test_unknown_address_shows_the_indonesian_not_found_page(): void

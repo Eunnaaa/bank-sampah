@@ -68,6 +68,7 @@ class Profile extends Authenticatable
         'activation_expires_at' => 'datetime',
         'withdrawal_approval' => 'encrypted:array',
         'withdrawal_approval_expires_at' => 'datetime',
+        'withdrawal_key_issued_at' => 'datetime',
         'deactivated_at' => 'datetime',
         'registration_requested_at' => 'datetime',
         'anonymized_at' => 'datetime',

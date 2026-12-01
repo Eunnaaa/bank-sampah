@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Profile;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -115,8 +116,11 @@ class PinLockoutTest extends TestCase
         $this->enterWrongPins(5);
         $this->waitOutTheRouteThrottle();
         $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
-            ->post("/admin/warga/{$resident->id}/reset-pin", ['new_pin' => '4321'])
+            ->post("/admin/warga/{$resident->id}/reset-pin")
             ->assertSessionHas('success');
+        $token = Str::after(session('activation_url'), 'token=');
+        $this->post('/logout');
+        $this->post(route('register.post'), ['token' => $token, 'pin' => '4321', 'pin_confirmation' => '4321']);
         $this->post('/logout');
 
         $this->post('/login', ['phone' => self::RESIDENT_PHONE, 'pin' => '4321'])

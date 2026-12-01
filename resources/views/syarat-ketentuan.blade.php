@@ -70,7 +70,7 @@
                 <ul>
                     <li>Pencairan dapat dilakukan pada jadwal operasional atau acara pencairan bersama menjelang hari raya / akhir tahun.</li>
                     <li>Nominal penarikan maksimal sama dengan saldo tercatat saat diverifikasi.</li>
-                    <li>Nasabah memilih nominal dan metode penyaluran, lalu mengonfirmasi PIN melalui menu Profil untuk mendapatkan kode persetujuan sekali pakai yang berlaku 10 menit.</li>
+                    <li>Nasabah memilih nominal dan metode penyaluran, lalu mengonfirmasi PIN dan kunci pencairan melalui menu Pencairan untuk mendapatkan kode persetujuan sekali pakai yang berlaku 10 menit.</li>
                     <li>Saldo ditahan selama pengajuan menunggu penyaluran. Bukti diterbitkan setelah pengurus mengonfirmasi dana sudah disalurkan.</li>
                 </ul>
             </article>

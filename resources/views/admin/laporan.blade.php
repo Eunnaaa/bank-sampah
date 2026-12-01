@@ -12,25 +12,37 @@
             <h1>Laporan &amp; Rekapitulasi Kas</h1>
             <p>Unduh data rekapitulasi komoditas dan buku besar mutasi transaksi kas untuk transparansi audit RT/RW.</p>
         </div>
+        @can('admin-only')
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <a href="{{ route('admin.reports.export-csv', ['period' => $period, 'type' => $type]) }}"
+            <a href="{{ route('admin.reports.export-csv', $range) }}"
                class="csv-button"
                style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
                 <x-icon name="download" size="14" /> Unduh Rekap Komoditas (CSV)
             </a>
-            <a href="{{ route('admin.reports.export-ledger', ['period' => $period, 'type' => $type]) }}"
+            <a href="{{ route('admin.reports.export-ledger', $range) }}"
                class="primary-button"
                style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
                 <x-icon name="bar-chart" size="14" /> Unduh Buku Besar Kas (CSV)
             </a>
         </div>
+        @endcan
     </div>
 
     <!-- Filter Periode -->
     <div style="margin-top: 20px; display: flex; gap: 8px; flex-wrap: wrap;">
         <a href="{{ route('admin.reports.index', ['period' => 'today', 'type' => request('type')]) }}" class="btn-filter {{ $period === 'today' ? 'active' : '' }}">Hari Ini</a>
         <a href="{{ route('admin.reports.index', ['period' => 'month', 'type' => request('type')]) }}" class="btn-filter {{ $period === 'month' ? 'active' : '' }}">Bulan Ini</a>
+        <a href="{{ route('admin.reports.index', ['period' => 'year', 'type' => request('type')]) }}" class="btn-filter {{ $period === 'year' ? 'active' : '' }}">Tahun Ini</a>
         <a href="{{ route('admin.reports.index', ['period' => 'all', 'type' => request('type')]) }}" class="btn-filter {{ $period === 'all' ? 'active' : '' }}">Semua Periode</a>
+        <form method="GET" action="{{ route('admin.reports.index') }}" style="display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+            <input type="hidden" name="period" value="range">
+            @if(request('type'))<input type="hidden" name="type" value="{{ request('type') }}">@endif
+            <input type="date" name="from" value="{{ request('from') }}" class="calc-input" aria-label="Tanggal awal" required style="height: 36px; width: auto;">
+            <span>s.d.</span>
+            <input type="date" name="to" value="{{ request('to') }}" class="calc-input" aria-label="Tanggal akhir" required style="height: 36px; width: auto;">
+            <button type="submit" class="btn-filter {{ $period === 'range' ? 'active' : '' }}">Terapkan</button>
+        </form>
+        <span style="color: #5d6b63; font-size: 0.85rem;">Periode: {{ $periodLabel }}</span>
     </div>
 
     <!-- Kartu Rekap Periode -->
@@ -57,12 +69,14 @@
     <div class="table-card" style="background: #fff; border-radius: 12px; border: 1px solid var(--border-color); overflow-x: auto; margin-top: 24px;">
         <div style="padding: 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <h3 style="margin: 0;">Rekapitulasi Volume Per Komoditas</h3>
-            <a href="{{ route('admin.reports.export-pdf', ['period' => $period, 'type' => $type]) }}"
+            @can('admin-only')
+            <a href="{{ route('admin.reports.export-pdf', $range) }}"
                class="btn-outline-small"
                style="padding: 4px 10px; font-size: 0.8rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;"
                title="Unduh rekapitulasi komoditas format PDF">
                 <x-icon name="file-text" size="13" /> Unduh PDF
             </a>
+            @endcan
         </div>
         <table class="admin-table" style="width: 100%; border-collapse: collapse; min-width: 650px;">
             <thead>
@@ -94,15 +108,17 @@
                 <small style="color: #64748b;">Rincian transaksi masuk &amp; keluar untuk periode terpilih</small>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
-                <a href="{{ route('admin.reports.export-ledger-pdf', ['period' => $period, 'type' => $type]) }}"
+                @can('admin-only')
+                <a href="{{ route('admin.reports.export-ledger-pdf', $range) }}"
                    class="btn-outline-small"
                    style="padding: 4px 10px; font-size: 0.8rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;"
                    title="Unduh buku besar kas format PDF">
                     <x-icon name="file-text" size="13" /> Unduh PDF
                 </a>
-                <a href="{{ route('admin.reports.index', ['period' => $period]) }}" class="btn-outline-small {{ !request('type') ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Semua Jenis</a>
-                <a href="{{ route('admin.reports.index', ['period' => $period, 'type' => 'deposit']) }}" class="btn-outline-small {{ request('type') === 'deposit' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Setoran Sahaja</a>
-                <a href="{{ route('admin.reports.index', ['period' => $period, 'type' => 'withdrawal']) }}" class="btn-outline-small {{ request('type') === 'withdrawal' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Pencairan Sahaja</a>
+                @endcan
+                <a href="{{ route('admin.reports.index', [...request()->only('period', 'from', 'to')]) }}" class="btn-outline-small {{ !request('type') ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Semua Jenis</a>
+                <a href="{{ route('admin.reports.index', [...request()->only('period', 'from', 'to'), 'type' => 'deposit']) }}" class="btn-outline-small {{ request('type') === 'deposit' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Setoran Sahaja</a>
+                <a href="{{ route('admin.reports.index', [...request()->only('period', 'from', 'to'), 'type' => 'withdrawal']) }}" class="btn-outline-small {{ request('type') === 'withdrawal' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Pencairan Sahaja</a>
             </div>
         </div>
 

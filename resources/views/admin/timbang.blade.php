@@ -71,7 +71,7 @@
                 this.showQuickAddResident = false;
                 this.newResident = { ...this.residentDefaults };
             } else {
-                alert(json.message || 'Gagal mendaftarkan warga.');
+                alert(Object.values(json.errors || {}).flat()[0] || json.message || 'Gagal mendaftarkan warga.');
             }
         } catch (e) {
             alert('Terjadi kesalahan: ' + e.message);
@@ -117,8 +117,8 @@
 
     getSubtotal(item) {
         const cat = this.categories.find(c => c.id === item.category_id);
-        const w = parseFloat(item.weight) || 0;
-        return cat ? Math.round(w * cat.price_per_unit) : 0;
+        const hundredths = BigInt(Math.round((Number(item.weight) || 0) * 100));
+        return cat ? Number((hundredths * BigInt(cat.price_per_unit) + 50n) / 100n) : 0;
     },
 
     get grandTotal() {
@@ -265,7 +265,7 @@
         </div>
     </section>
 
-    <div class="weighing-grid" style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+    <div class="weighing-grid">
         <!-- Panel Form Input -->
         <div id="weighing-form-card" class="weighing-form-card" style="background: #fff; padding: 24px; border-radius: 14px; border: 1px solid var(--border-color);">
             <div x-show="processingRequest" role="status" style="display: none; margin-bottom: 18px; padding: 12px 14px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px; color: #166534;">
@@ -415,6 +415,7 @@
 
             <div class="modal-actions" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px;">
                 <button type="button" class="secondary-button" @click="showReceiptModal = false" style="flex: 1 1 120px; height: 44px;">Tutup</button>
+                <a :href="receiptData ? `/admin/transaksi/${receiptData.id}/cetak` : '#'" target="_blank" rel="noopener" class="secondary-button" style="flex: 1 1 120px; height: 44px;">Cetak Struk</a>
                 <a :href="waUrl" target="_blank" rel="noopener noreferrer" class="primary-button" style="flex: 2 1 200px; height: 44px; background: #15803d; border-color: #15803d; box-shadow: none;">
                     <x-icon name="message-square" size="16" />
                     <span>Kirim Struk WhatsApp</span>

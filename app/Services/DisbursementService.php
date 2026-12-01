@@ -8,6 +8,7 @@ class DisbursementService
         'tunai' => 'Tunai di Pos RT',
         'transfer_bank' => 'Transfer Rekening Bank',
         'ewallet' => 'Dompet Digital (E-Wallet)',
+        'sedekah' => 'Sedekah ke Kas RT',
     ];
 
     public const BANKS = [

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\IssueWithdrawalKeyAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Tenant;
@@ -112,6 +113,185 @@ Artisan::command('bank-sampah:init', function (): int {
     return Command::SUCCESS;
 })->purpose('Siapkan pengurus pertama untuk bank sampah yang dikonfigurasi');
 
+Artisan::command('bank-sampah:reset-admin-password {phone}', function (): int {
+    if (! $this->input->isInteractive()) {
+        $this->error('Jalankan perintah secara interaktif untuk mengatur ulang kata sandi pengurus.');
+
+        return Command::FAILURE;
+    }
+
+    $admin = Profile::whereIn('phone_number', Profile::getPhoneVariations($this->argument('phone')))->where('role', 'admin')->first();
+    if (! $admin) {
+        $this->error('Nomor tersebut bukan akun pengurus.');
+
+        return Command::FAILURE;
+    }
+
+    if (! $this->confirm("Atur ulang kata sandi {$admin->full_name}? Semua sesi pengurus ini akan dikeluarkan.")) {
+        return Command::FAILURE;
+    }
+
+    $validator = Validator::make([
+        'password' => $this->secret('Kata sandi baru', false),
+        'password_confirmation' => $this->secret('Ulangi kata sandi baru', false),
+    ], [
+        'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/\A[^\x00]{8,72}\z/', 'not_regex:'.Profile::PASSWORD_EDGE_SPACE_PATTERN, Rule::notIn(Profile::DEMO_PASSWORDS)],
+    ], ['password.not_regex' => Profile::PASSWORD_EDGE_SPACE_MESSAGE]);
+
+    if ($validator->fails()) {
+        foreach ($validator->errors()->all() as $message) {
+            $this->error($message);
+        }
+
+        return Command::FAILURE;
+    }
+
+    DB::transaction(function () use ($admin, $validator): void {
+        $admin = Profile::whereKey($admin->id)->lockForUpdate()->firstOrFail();
+        $admin->update(['password_hash' => Hash::make($validator->validated()['password'])]);
+
+        AuditLog::create([
+            'actor_id' => 'system:console',
+            'actor_name' => 'Operator terminal',
+            'tenant_id' => $admin->tenant_id,
+            'action' => 'RESET_ADMIN_PASSWORD',
+            'target_type' => 'profile',
+            'target_id' => $admin->id,
+            'details' => "Kata sandi pengurus {$admin->full_name} diatur ulang dari terminal. Semua sesinya dicabut.",
+        ]);
+    });
+
+    $this->info('Kata sandi pengurus diperbarui. Minta pengurus masuk dengan kata sandi baru.');
+
+    return Command::SUCCESS;
+})->purpose('Atur ulang kata sandi pengurus yang lupa atau tidak dapat masuk');
+
+Artisan::command('bank-sampah:add-admin', function (): int {
+    if (! $this->input->isInteractive()) {
+        $this->error('Jalankan perintah secara interaktif untuk menambah pengurus.');
+
+        return Command::FAILURE;
+    }
+
+    $tenant = Tenant::where('code', $this->ask('Kode bank sampah', config('app.public_tenant_code')))->first();
+    if (! $tenant) {
+        $this->error('Bank sampah dengan kode tersebut tidak ditemukan.');
+
+        return Command::FAILURE;
+    }
+
+    $validator = Validator::make([
+        'full_name' => $this->ask('Nama lengkap pengurus'),
+        'phone_number' => Profile::normalizePhoneNumber($this->ask('Nomor WhatsApp pengurus')),
+        'house_number' => $this->ask('Nomor rumah atau blok pengurus'),
+        'password' => $this->secret('Kata sandi pengurus', false),
+        'password_confirmation' => $this->secret('Ulangi kata sandi pengurus', false),
+    ], [
+        'full_name' => ['required', 'string', 'max:255'],
+        'phone_number' => ['required', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number'],
+        'house_number' => ['required', 'string', 'max:50'],
+        'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/\A[^\x00]{8,72}\z/', 'not_regex:'.Profile::PASSWORD_EDGE_SPACE_PATTERN, Rule::notIn(Profile::DEMO_PASSWORDS)],
+    ], ['password.not_regex' => Profile::PASSWORD_EDGE_SPACE_MESSAGE]);
+
+    if ($validator->fails()) {
+        foreach ($validator->errors()->all() as $message) {
+            $this->error($message);
+        }
+
+        return Command::FAILURE;
+    }
+
+    $data = $validator->validated();
+    DB::transaction(function () use ($tenant, $data): void {
+        $admin = $tenant->profiles()->create([
+            'full_name' => $data['full_name'],
+            'phone_number' => $data['phone_number'],
+            'house_number' => $data['house_number'],
+            'rt' => $tenant->rt,
+            'rw' => $tenant->rw,
+            'role' => 'admin',
+            'password_hash' => Hash::make($data['password']),
+        ]);
+
+        AuditLog::create([
+            'actor_id' => 'system:console',
+            'actor_name' => 'Operator terminal',
+            'tenant_id' => $tenant->id,
+            'action' => 'CREATE_ADMIN',
+            'target_type' => 'profile',
+            'target_id' => $admin->id,
+            'details' => "Pengurus baru {$admin->full_name} ditambahkan dari terminal.",
+        ]);
+    });
+
+    $this->info('Pengurus baru siap digunakan.');
+
+    return Command::SUCCESS;
+})->purpose('Tambahkan pengurus baru ke bank sampah yang sudah ada');
+
+Artisan::command('bank-sampah:add-tenant', function (): int {
+    if (! $this->input->isInteractive()) {
+        $this->error('Jalankan perintah secara interaktif untuk menambah bank sampah.');
+
+        return Command::FAILURE;
+    }
+
+    $code = (string) $this->ask('Kode bank sampah baru');
+    if (Tenant::where('code', $code)->exists()) {
+        $this->error('Kode bank sampah sudah dipakai.');
+
+        return Command::FAILURE;
+    }
+
+    $validator = Validator::make([
+        'code' => $code,
+        'tenant_name' => $this->ask('Nama bank sampah'),
+        'rt' => $this->ask('Nomor RT'),
+        'rw' => $this->ask('Nomor RW'),
+        'full_name' => $this->ask('Nama lengkap pengurus'),
+        'phone_number' => Profile::normalizePhoneNumber($this->ask('Nomor WhatsApp pengurus')),
+        'house_number' => $this->ask('Nomor rumah atau blok pengurus'),
+        'password' => $this->secret('Kata sandi pengurus', false),
+        'password_confirmation' => $this->secret('Ulangi kata sandi pengurus', false),
+    ], [
+        'code' => ['required', 'alpha_dash:ascii', 'max:50', 'unique:tenants,code'],
+        'tenant_name' => ['required', 'string', 'max:255'],
+        'rt' => ['required', 'digits_between:1,10'],
+        'rw' => ['required', 'digits_between:1,10'],
+        'full_name' => ['required', 'string', 'max:255'],
+        'phone_number' => ['required', 'regex:'.Profile::PHONE_PATTERN, 'unique:profiles,phone_number'],
+        'house_number' => ['required', 'string', 'max:50'],
+        'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/\A[^\x00]{8,72}\z/', 'not_regex:'.Profile::PASSWORD_EDGE_SPACE_PATTERN, Rule::notIn(Profile::DEMO_PASSWORDS)],
+    ], ['password.not_regex' => Profile::PASSWORD_EDGE_SPACE_MESSAGE]);
+
+    if ($validator->fails()) {
+        foreach ($validator->errors()->all() as $message) {
+            $this->error($message);
+        }
+
+        return Command::FAILURE;
+    }
+
+    $data = $validator->validated();
+    DB::transaction(function () use ($data): void {
+        $tenant = Tenant::create(['code' => $data['code'], 'name' => $data['tenant_name'], 'rt' => $data['rt'], 'rw' => $data['rw']]);
+        $admin = $tenant->profiles()->create([
+            'full_name' => $data['full_name'], 'phone_number' => $data['phone_number'], 'house_number' => $data['house_number'],
+            'rt' => $tenant->rt, 'rw' => $tenant->rw, 'role' => 'admin', 'password_hash' => Hash::make($data['password']),
+        ]);
+
+        AuditLog::create([
+            'actor_id' => 'system:console', 'actor_name' => 'Operator terminal', 'tenant_id' => $tenant->id,
+            'action' => 'CREATE_TENANT', 'target_type' => 'tenant', 'target_id' => $tenant->id,
+            'details' => "Bank sampah {$tenant->name} dibuat dengan pengurus {$admin->full_name}.",
+        ]);
+    });
+
+    $this->info('Bank sampah baru dan pengurusnya siap digunakan. Pendaftaran mandiri warga tetap mengikuti APP_PUBLIC_TENANT_CODE.');
+
+    return Command::SUCCESS;
+})->purpose('Tambahkan bank sampah RT baru beserta pengurus pertamanya');
+
 Artisan::command('bank-sampah:issue-withdrawal-key {resident}', function (): int {
     if (! $this->input->isInteractive() || ! Str::isUuid($id = $this->argument('resident'))) {
         $this->error('Jalankan secara interaktif dengan ID nasabah yang valid.');
@@ -124,21 +304,7 @@ Artisan::command('bank-sampah:issue-withdrawal-key {resident}', function (): int
         return Command::FAILURE;
     }
 
-    $key = Str::random(32);
-    DB::transaction(function () use ($resident, $key): void {
-        $resident = Profile::where('role', 'resident')->active()->lockForUpdate()->findOrFail($resident->id);
-        $resident->forceFill(['withdrawal_key_hash' => Hash::make($key)])->save();
-
-        AuditLog::create([
-            'actor_id' => 'system:console',
-            'actor_name' => 'Operator terminal',
-            'tenant_id' => $resident->tenant_id,
-            'action' => 'ISSUE_WITHDRAWAL_KEY',
-            'target_type' => 'profile',
-            'target_id' => $resident->id,
-            'details' => 'Kunci pencairan diterbitkan setelah verifikasi identitas.',
-        ]);
-    });
+    ['key' => $key] = app(IssueWithdrawalKeyAction::class)->execute($resident->id);
 
     $this->line('Serahkan kunci ini langsung kepada nasabah. Kunci hanya ditampilkan sekali.');
     $this->line($key);

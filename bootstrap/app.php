@@ -23,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['pin', 'pin_confirmation', 'current_pin', 'new_pin', 'new_pin_confirmation', 'token', 'authorization_code', 'admin_password', 'new_password', 'withdrawal_key', 'account_number', 'account_holder']);
+        $exceptions->dontFlash(['pin', 'pin_confirmation', 'current_pin', 'new_pin', 'new_pin_confirmation', 'token', 'authorization_code', 'admin_password', 'officer_password', 'new_password', 'withdrawal_key', 'account_number', 'account_holder']);
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

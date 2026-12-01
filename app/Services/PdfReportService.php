@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Tenant;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class PdfReportService
 {
@@ -481,7 +482,7 @@ class PdfReportService
             '’' => "'",
             '…' => '...',
         ];
-        $text = strtr($text, $replacements);
+        $text = Str::ascii(strtr($text, $replacements));
 
         return preg_replace('/[^\x20-\x7E]/', '', $text);
     }

@@ -5,13 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $title ?? 'Portal Nasabah — Si-BankSampah' }}</title>
     
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     <x-alpine />
 </head>
-<body>
+<body @if(session('shared_device')) data-shared-device @endif>
+@if(session('shared_device'))
+<form id="shared-device-logout" action="{{ route('warga.logout') }}" method="POST" hidden>@csrf</form>
+<script>
+    (() => {
+        const idleLimit = {{ \App\Http\Middleware\ResidentAuthMiddleware::SHARED_DEVICE_IDLE_SECONDS }} * 1000;
+        let timer;
+        const reset = () => { clearTimeout(timer); timer = setTimeout(() => document.getElementById('shared-device-logout').submit(), idleLimit); };
+        ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach((event) => document.addEventListener(event, reset, { passive: true }));
+        reset();
+    })();
+</script>
+@endif
     <div class="app-shell">
         <!-- Sidebar Khusus Nasabah Warga (Menyelaraskan dengan Sidebar Admin) -->
         <aside class="sidebar">
@@ -47,6 +57,21 @@
                     <span><x-icon name="file-text" size="18" /></span>
                     <span>Buku Mutasi</span>
                     @if(request()->routeIs('warga.riwayat'))<i></i>@endif
+                </a>
+                <a href="{{ route('warga.schedules.index') }}" class="{{ request()->routeIs('warga.schedules.*') ? 'active' : '' }}">
+                    <span><x-icon name="clock" size="18" /></span>
+                    <span>Jadwal Pengepulan</span>
+                    @if(request()->routeIs('warga.schedules.*'))<i></i>@endif
+                </a>
+                <a href="{{ route('warga.notifications.index') }}" class="{{ request()->routeIs('warga.notifications.*') ? 'active' : '' }}">
+                    <span><x-icon name="file-text" size="18" /></span>
+                    <span>Pemberitahuan @if(($unreadNotificationCount ?? 0) > 0)<strong style="background: #c9ec72; color: #10382d; border-radius: 999px; padding: 0 7px; font-size: 11px;">{{ $unreadNotificationCount }}</strong>@endif</span>
+                    @if(request()->routeIs('warga.notifications.*'))<i></i>@endif
+                </a>
+                <a href="{{ route('warga.withdrawals.index') }}" class="{{ request()->routeIs('warga.withdrawals.*') ? 'active' : '' }}">
+                    <span><x-icon name="dollar-sign" size="18" /></span>
+                    <span>Pencairan</span>
+                    @if(request()->routeIs('warga.withdrawals.*'))<i></i>@endif
                 </a>
                 <a href="{{ route('warga.katalog') }}" class="{{ request()->routeIs('warga.katalog') ? 'active' : '' }}">
                     <span><x-icon name="tag" size="18" /></span>
@@ -158,6 +183,11 @@
             <x-icon name="file-text" size="18" />
             <span class="nav-label-desktop">Riwayat Mutasi</span>
             <span class="nav-label-mobile">Riwayat</span>
+        </a>
+        <a href="{{ route('warga.withdrawals.index') }}" class="{{ request()->routeIs('warga.withdrawals.*') ? 'active' : '' }}">
+            <x-icon name="dollar-sign" size="18" />
+            <span class="nav-label-desktop">Pencairan</span>
+            <span class="nav-label-mobile">Cairkan</span>
         </a>
         <a href="{{ route('warga.katalog') }}" class="{{ request()->routeIs('warga.katalog') ? 'active' : '' }}">
             <x-icon name="tag" size="18" />

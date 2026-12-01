@@ -274,4 +274,14 @@ class SecurityRegressionTest extends TestCase
             ->getJson('/warga/transaksi/bukan-uuid')
             ->assertNotFound();
     }
+
+    #[TestWith(['%'])]
+    #[TestWith(['_'])]
+    public function test_resident_search_treats_like_wildcards_as_plain_text(string $wildcard): void
+    {
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->get(route('admin.residents.index', ['q' => $wildcard]))
+            ->assertOk()
+            ->assertViewHas('residents', fn ($residents): bool => $residents->total() === 0);
+    }
 }

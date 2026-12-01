@@ -36,11 +36,11 @@
             </div>
             <p>Pengurus menangani penyaluran tunai, transfer bank, atau dompet digital sesuai pilihan warga.</p>
             <ul>
-                <li>Pastikan saldo nasabah mencukupi dan verifikasi identitas pemegang rekening.</li>
-                <li>Warga membuka menu Profil, memilih nominal penarikan, dan mengonfirmasi PIN untuk membuat kode persetujuan yang berlaku 10 menit.</li>
-                <li>Di menu Warga, masukkan kode persetujuan dan kata sandi pengurus untuk menahan saldo.</li>
-                <li>Periksa metode dan tujuan penyaluran, lalu salurkan dana sekali untuk setiap ID transaksi.</li>
-                <li>Setelah penyaluran berhasil, pilih <strong>Konfirmasi Dana Disalurkan</strong> untuk menerbitkan bukti. Jika penyaluran batal, pilih <strong>Batalkan dan Kembalikan Saldo</strong>.</li>
+                <li>Sekali per warga, petugas memeriksa identitas warga secara langsung lalu menerbitkan kunci pencairan dari menu Warga dengan tombol <strong>Terbitkan Kunci</strong>. Pengurus tidak dapat menerbitkan kunci.</li>
+                <li>Warga membuka menu Pencairan, memilih metode dan nominal, lalu memasukkan PIN dan kunci pencairan untuk membuat kode persetujuan yang berlaku 10 menit.</li>
+                <li>Di menu Warga, pilih <strong>Cairkan</strong>, masukkan nominal yang sama, kode persetujuan, dan kata sandi pengurus untuk menahan saldo.</li>
+                <li>Di menu Pencairan, periksa metode dan tujuan penyaluran, lalu salurkan dana sekali untuk setiap ID transaksi.</li>
+                <li>Setelah penyaluran berhasil, pilih <strong>Konfirmasi Dana Disalurkan</strong> untuk menerbitkan bukti. Jika penyaluran batal, tulis alasannya lalu pilih <strong>Batalkan dan Kembalikan Saldo</strong>. Warga melihat alasan tersebut.</li>
             </ul>
         </article>
 

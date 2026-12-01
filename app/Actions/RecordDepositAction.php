@@ -8,6 +8,7 @@ use App\Models\Profile;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
+use App\Notifications\ResidentActivityNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -128,6 +129,9 @@ class RecordDepositAction
                 'details' => 'Pencatatan setoran sampah Rp '.number_format($totalAmount, 0, ',', '.').' (Saldo baru: Rp '.number_format($resident->balance, 0, ',', '.').')',
                 'ip_address' => request()->ip(),
             ]);
+
+            $resident->notify(new ResidentActivityNotification('Setoran dicatat',
+                'Setoran Rp '.number_format($totalAmount, 0, ',', '.').' masuk ke saldo Anda.', route('warga.riwayat')));
 
             return [
                 'transaction_id' => $tx->id,

@@ -90,7 +90,7 @@
         </div>
     </section>
 
-    @if(auth()->check())
+    @if(auth()->user()?->isOfficer())
     <!-- Direktori Warga Terdaftar -->
     <section class="directory-section">
         <div class="section-heading">
@@ -128,7 +128,7 @@
             <div class="empty-state">
                 <span style="display: block; margin-bottom: 8px;"><x-icon name="search" size="36" /></span>
                 <strong>Tidak ditemukan nasabah yang sesuai.</strong>
-                <p style="margin: 4px 0 0; color: #94a3b8;">Coba cari dengan kata kunci nama nasabah atau nomor blok rumah lainnya.</p>
+                <p style="margin: 4px 0 0; color: #64748b;">Coba cari dengan kata kunci nama nasabah atau nomor blok rumah lainnya.</p>
             </div>
             @endforelse
         </div>
@@ -139,10 +139,16 @@
         </div>
         @endif
     </section>
+    @elseif(auth()->check())
+    <section class="directory-section">
+        <h2>Direktori Warga</h2>
+        <p>Direktori nasabah hanya dapat dibuka oleh petugas dan pengurus RT.</p>
+        <a href="{{ route('warga.dashboard') }}" class="primary-button">Buka Dashboard Saya</a>
+    </section>
     @else
     <section class="directory-section">
         <h2>Direktori Warga</h2>
-        <p>Masuk untuk melihat direktori nasabah di lingkungan RT Anda.</p>
+        <p>Direktori nasabah hanya dapat dibuka oleh petugas dan pengurus RT.</p>
         <a href="{{ route('login') }}" class="primary-button">Masuk Akun</a>
     </section>
     @endif

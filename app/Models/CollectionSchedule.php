@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\CollectionScheduleFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Jadwal pengepulan atau penimbangan sampah di pos RT.
+ */
+class CollectionSchedule extends Model
+{
+    /** @use HasFactory<CollectionScheduleFactory> */
+    use HasFactory, HasUuids;
+
+    protected $fillable = ['tenant_id', 'created_by', 'title', 'collection_date', 'start_time', 'end_time', 'location', 'notes'];
+
+    protected $casts = [
+        'collection_date' => 'date',
+    ];
+
+    #[Scope]
+    protected function forTenant(Builder $query, string $tenantId): Builder
+    {
+        return $query->where('tenant_id', $tenantId);
+    }
+
+    #[Scope]
+    protected function upcoming(Builder $query): Builder
+    {
+        return $query->whereDate('collection_date', '>=', now(config('app.business_timezone'))->toDateString())
+            ->orderBy('collection_date')->orderBy('start_time');
+    }
+
+    public function timeRange(): string
+    {
+        return substr($this->start_time, 0, 5).($this->end_time ? ' sampai '.substr($this->end_time, 0, 5) : '').' WIB';
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(Profile::class, 'created_by');
+    }
+}

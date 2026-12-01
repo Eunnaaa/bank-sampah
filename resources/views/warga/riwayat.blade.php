@@ -142,7 +142,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" style="text-align: center; padding: 40px; color: #94a3b8;">
+                    <td colspan="6" style="text-align: center; padding: 40px; color: #64748b;">
                         <x-icon name="search" size="32" />
                         <p style="margin: 8px 0 0; font-weight: 600;">Tidak ditemukan data transaksi yang cocok.</p>
                         <small>Coba sesuaikan kata kunci pencarian atau ubah filter periode waktu Anda.</small>

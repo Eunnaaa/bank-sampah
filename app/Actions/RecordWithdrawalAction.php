@@ -4,8 +4,10 @@ namespace App\Actions;
 
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Services\DisbursementService;
+use App\Services\WithdrawalLimitService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -13,6 +15,8 @@ use Illuminate\Support\Str;
 
 class RecordWithdrawalAction
 {
+    public function __construct(private WithdrawalLimitService $limits) {}
+
     public function execute(string $residentId, string $adminId, int $amount, string $authorizationCode, string $adminPassword, ?string $notes = null, ?string $requestId = null): array
     {
         if ($amount <= 0) {
@@ -45,6 +49,10 @@ class RecordWithdrawalAction
 
             if ($resident->balance < $amount) {
                 throw new \InvalidArgumentException('Saldo tidak mencukupi. Saldo saat ini: Rp '.number_format($resident->balance, 0, ',', '.'));
+            }
+
+            if ($limitError = $this->limits->violation(Tenant::findOrFail($actor->tenant_id), $resident, $amount)) {
+                throw new \InvalidArgumentException($limitError);
             }
 
             $channel = $approval['channel'] ?? 'tunai';

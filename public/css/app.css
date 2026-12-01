@@ -4419,9 +4419,36 @@ td { padding-top: 12px; padding-bottom: 12px; font-size: 13.5px; }
   }
 }
 
+.profil-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 24px;
+}
+
+.weighing-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 24px;
+}
+
+@media (max-width: 960px) {
+  .weighing-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.withdrawal-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 20px;
+  align-items: start;
+}
+
 @media (max-width: 840px) {
   .warga-split-grid,
-  .profil-split-grid {
+  .profil-split-grid,
+  .withdrawal-split-grid {
     grid-template-columns: 1fr;
   }
   .warga-portal-nav {

@@ -295,4 +295,21 @@ class ResidentRegistrationTest extends TestCase
 
         return $resident;
     }
+
+    public function test_self_registration_is_limited_to_ten_per_hour_from_one_device(): void
+    {
+        foreach (range(1, 10) as $number) {
+            $this->post(route('register.post'), [
+                'full_name' => "Pendaftar {$number}", 'phone_number' => '0813000000'.str_pad((string) $number, 2, '0', STR_PAD_LEFT),
+                'house_number' => "Blok Z No. {$number}", 'pin' => '1357', 'pin_confirmation' => '1357',
+            ])->assertRedirect(route('login'));
+        }
+
+        $this->post(route('register.post'), [
+            'full_name' => 'Pendaftar Kesebelas', 'phone_number' => '081300000011',
+            'house_number' => 'Blok Z No. 11', 'pin' => '1357', 'pin_confirmation' => '1357',
+        ])->assertTooManyRequests();
+
+        $this->assertDatabaseMissing('profiles', ['phone_number' => '081300000011']);
+    }
 }

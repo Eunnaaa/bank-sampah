@@ -5,19 +5,23 @@ namespace App\Actions;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Transaction;
+use App\Notifications\ResidentActivityNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ResolveWithdrawalAction
 {
-    public function execute(Profile $admin, string $transactionId, string $status): Transaction
+    public function execute(Profile $admin, string $transactionId, string $status, ?string $reason = null): Transaction
     {
         abort_unless($admin->role === 'admin' && $admin->tenant_id, 403);
         if (! in_array($status, [Transaction::PAYOUT_PAID, Transaction::PAYOUT_CANCELLED], true)) {
             throw new \InvalidArgumentException('Invalid payout resolution.');
         }
+        if ($status === Transaction::PAYOUT_CANCELLED && blank($reason)) {
+            throw new \InvalidArgumentException('A cancelled payout needs a reason.');
+        }
 
-        return DB::transaction(function () use ($admin, $transactionId, $status): Transaction {
+        return DB::transaction(function () use ($admin, $transactionId, $status, $reason): Transaction {
             $transaction = Transaction::forTenant($admin->tenant_id)->where('type', 'withdrawal')->findOrFail($transactionId);
             $resident = Profile::forTenant($admin->tenant_id)->where('role', 'resident')->lockForUpdate()->findOrFail($transaction->resident_id);
             $transaction = $resident->transactions()->lockForUpdate()->findOrFail($transaction->id);
@@ -39,6 +43,9 @@ class ResolveWithdrawalAction
                 'payout_status' => $status,
                 'payout_destination' => null,
                 'payout_paid_at' => $paid ? now() : null,
+                'payout_cancelled_at' => $paid ? null : now(),
+                'payout_cancellation_reason' => $paid ? null : $reason,
+                'payout_resolved_by' => $admin->id,
                 'balance_after' => $resident->balance,
             ]);
             if ($paid) {
@@ -56,9 +63,18 @@ class ResolveWithdrawalAction
                 'target_type' => 'transaction',
                 'target_id' => $transaction->id,
                 'details' => ($paid ? 'Dana disalurkan' : 'Pencairan dibatalkan dan saldo dikembalikan')
-                    .' · Rp '.number_format($transaction->total_amount, 0, ',', '.').' · '.$transaction->withdrawalChannelLabel(),
+                    .' · Rp '.number_format($transaction->total_amount, 0, ',', '.').' · '.$transaction->withdrawalChannelLabel()
+                    .($paid ? '' : ' · Alasan: '.$reason),
                 'ip_address' => request()->ip(),
             ]);
+
+            $resident->notify(new ResidentActivityNotification(
+                $paid ? 'Pencairan disalurkan' : 'Pencairan dibatalkan',
+                'Rp '.number_format($transaction->total_amount, 0, ',', '.').($paid
+                    ? ' sudah diserahkan melalui '.$transaction->withdrawalChannelLabel().'.'
+                    : ' dikembalikan ke saldo Anda. Alasan: '.$reason),
+                route('warga.withdrawals.index'),
+            ));
 
             return $transaction;
         });

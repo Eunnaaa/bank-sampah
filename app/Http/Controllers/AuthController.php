@@ -254,6 +254,9 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         $request->session()->put('resident_id', $resident->id);
+        if ($request->boolean('shared_device')) {
+            $request->session()->put(['shared_device' => true, 'last_activity_at' => now()->getTimestamp()]);
+        }
         Auth::login($resident);
         $request->session()->put('session_version', $resident->session_version);
     }

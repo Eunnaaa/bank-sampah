@@ -57,6 +57,13 @@
         </div>
     </div>
 
+    @if($stalePayoutCount > 0)
+    <div class="alert" role="alert" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; padding: 14px 18px; background: #fbe9e4; border: 1px solid #f3c4b8; border-radius: 12px; color: #8f2d1c;">
+        <span>{{ $stalePayoutCount }} pencairan tertahan lebih dari 2 hari. Saldo warga tidak bisa dipakai selama ditahan.</span>
+        <a href="{{ route('admin.withdrawals.index') }}" class="secondary-button">Buka Pencairan</a>
+    </div>
+    @endif
+
     @if($pendingRegistrationsCount > 0)
     <div class="alert" role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; padding: 14px 18px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; color: #92400e;">
         <span>{{ $pendingRegistrationsCount }} pendaftaran warga menunggu persetujuan Anda.</span>
@@ -112,6 +119,15 @@
                 <div>
                     <label for="schedule-next-collection-date" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Tanggal Buka Berikutnya</label>
                     <input id="schedule-next-collection-date" type="date" name="next_collection_date" value="{{ $tenant?->next_collection_date?->format('Y-m-d') }}" class="calc-input" style="height: 40px; font-size: 13px;">
+                </div>
+                <div>
+                    <label for="schedule-weekday" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Ulangi Setiap Minggu</label>
+                    <select id="schedule-weekday" name="collection_weekday" class="calc-select" style="height: 40px; font-size: 13px; width: 100%;">
+                        <option value="">Tidak berulang (pakai tanggal di atas)</option>
+                        @foreach(['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as $day => $dayName)
+                            <option value="{{ $day }}" @selected($tenant?->collection_weekday === $day)>Setiap {{ $dayName }}</option>
+                        @endforeach
+                    </select>
                 </div>
                 <div>
                     <label for="collection-note" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Catatan Posko (maksimal 255 karakter)</label>
@@ -343,7 +359,7 @@
                                     {{ $weight }} kg
                                 </span>
                             @else
-                                <span style="font-size: 11px; font-weight: 500; color: #94a3b8; margin-bottom: 6px;">-</span>
+                                <span style="font-size: 11px; font-weight: 500; color: #64748b; margin-bottom: 6px;">-</span>
                             @endif
 
                             @if($weight > 0)
@@ -470,7 +486,7 @@
                         </div>
                     </div>
                     @empty
-                    <div style="padding: 24px 16px; text-align: center; color: #94a3b8; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1;">
+                    <div style="padding: 24px 16px; text-align: center; color: #64748b; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1;">
                         <x-icon name="inbox" size="28" style="opacity: 0.4; margin-bottom: 6px;" />
                         <p style="margin: 0; font-size: 13px; font-weight: 600; color: #64748b;">Belum ada aktivitas transaksi</p>
                     </div>
@@ -516,7 +532,7 @@
                     </div>
                 </div>
                 @empty
-                <p style="color: #94a3b8; font-size: 13px; text-align: center; padding: 16px;">Belum ada data warga terdaftar.</p>
+                <p style="color: #64748b; font-size: 13px; text-align: center; padding: 16px;">Belum ada data warga terdaftar.</p>
                 @endforelse
             </div>
         </div>
@@ -554,12 +570,12 @@
                             {{ $log->details }}
                         </p>
                     </div>
-                    <small style="color: #94a3b8; font-size: 11px; white-space: nowrap; flex-shrink: 0; margin-top: 2px;">
+                    <small style="color: #64748b; font-size: 11px; white-space: nowrap; flex-shrink: 0; margin-top: 2px;">
                         {{ \Carbon\Carbon::parse($log->created_at)->diffForHumans() }}
                     </small>
                 </div>
                 @empty
-                <p style="color: #94a3b8; font-size: 13px; text-align: center; padding: 16px;">Belum ada log aktivitas tercatat.</p>
+                <p style="color: #64748b; font-size: 13px; text-align: center; padding: 16px;">Belum ada log aktivitas tercatat.</p>
                 @endforelse
             </div>
         </div>

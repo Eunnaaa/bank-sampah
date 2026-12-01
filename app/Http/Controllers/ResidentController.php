@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Actions\AnonymizeResidentAction;
+use App\Actions\IssueWithdrawalKeyAction;
 use App\Actions\RecordWithdrawalAction;
 use App\Actions\ResolveWithdrawalAction;
+use App\Http\Requests\IssueWithdrawalKeyRequest;
 use App\Http\Requests\WithdrawBalanceRequest;
 use App\Models\AuditLog;
 use App\Models\Profile;
@@ -15,7 +17,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class ResidentController extends Controller
@@ -29,9 +30,9 @@ class ResidentController extends Controller
             $cleanQ = preg_replace('/\D/', '', $q);
 
             $query->where(function ($sub) use ($q, $cleanQ) {
-                $sub->whereLike('full_name', "%{$q}%")
-                    ->orWhereLike('house_number', "%{$q}%")
-                    ->orWhere('phone_number', 'like', "%{$q}%");
+                $sub->whereLike('full_name', $this->containsPattern($q))
+                    ->orWhereLike('house_number', $this->containsPattern($q))
+                    ->orWhereLike('phone_number', $this->containsPattern($q));
 
                 if ($cleanQ !== '') {
                     $variations = Profile::getPhoneVariations($cleanQ);
@@ -41,10 +42,9 @@ class ResidentController extends Controller
         }
 
         $residents = $query->orderBy('full_name')->paginate(15)->withQueryString();
-        $pendingPayouts = auth()->user()->isAdmin()
-            ? Transaction::forTenant(auth()->user()->tenant_id)->pendingPayout()->with('resident')
-                ->oldest()->orderBy('id')->paginate(10, pageName: 'payout_page')->withQueryString()
-            : null;
+        $pendingPayoutCount = auth()->user()->isAdmin()
+            ? Transaction::forTenant(auth()->user()->tenant_id)->pendingPayout()->count()
+            : 0;
 
         $pendingRegistrations = Profile::forTenant(auth()->user()->tenant_id)->where('role', 'resident')->awaitingApproval()
             ->oldest('registration_requested_at')->orderBy('id')->paginate(10, pageName: 'registration_page')->withQueryString();
@@ -54,19 +54,13 @@ class ResidentController extends Controller
                 ->latest('deactivated_at')->orderBy('id')->paginate(10, pageName: 'deactivated_page')->withQueryString()
             : null;
 
-        return view('admin.warga', compact('residents', 'pendingPayouts', 'pendingRegistrations', 'deactivatedResidents'));
+        return view('admin.warga', compact('residents', 'pendingPayoutCount', 'pendingRegistrations', 'deactivatedResidents'));
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         return DB::transaction(function () use ($request): RedirectResponse|JsonResponse {
             $cleanPhone = Profile::normalizePhoneNumber($request->input('phone_number', ''));
-            $pin = trim($request->input('pin', ''));
-
-            if ($pin && ! preg_match('/^\d{4}$/', $pin)) {
-                return back()->with('error', 'PIN awal harus berupa 4 digit angka jika diisi.')->withInput();
-            }
-
             $request->merge(['phone_number' => $cleanPhone]);
 
             $request->validate([
@@ -91,10 +85,9 @@ class ResidentController extends Controller
                 'role' => 'resident',
                 'savings_type' => $request->input('savings_type', 'regular'),
                 'balance' => 0,
-                'pin_hash' => $pin ? Hash::make($pin) : null,
             ]);
 
-            $activationUrl = $resident->pin_hash ? null : route('register', ['token' => $resident->issueActivationToken()]);
+            $activationUrl = route('register', ['token' => $resident->issueActivationToken()]);
 
             AuditLog::create([
                 'id' => Str::uuid(),
@@ -161,18 +154,7 @@ class ResidentController extends Controller
     {
         return DB::transaction(function () use ($request, $id): RedirectResponse {
             $resident = Profile::forTenant(auth()->user()->tenant_id)->where('id', $id)->where('role', 'resident')->active()->lockForUpdate()->firstOrFail();
-            $newPin = trim($request->input('new_pin', ''));
-
-            if ($newPin !== '') {
-                if (! preg_match('/^\d{4}$/', $newPin)) {
-                    return back()->with('error', 'PIN baru harus 4 digit angka.');
-                }
-                $resident->update(['pin_hash' => Hash::make($newPin), 'activation_token_hash' => null, 'activation_expires_at' => null]);
-                $msg = "PIN nasabah {$resident->full_name} berhasil diatur ulang.";
-            } else {
-                $resident->update(['pin_hash' => null]);
-                $msg = "PIN nasabah {$resident->full_name} berhasil di-reset. Bagikan undangan aktivasi baru kepada warga.";
-            }
+            $resident->update(['pin_hash' => null]);
 
             AuditLog::create([
                 'id' => Str::uuid(),
@@ -182,11 +164,12 @@ class ResidentController extends Controller
                 'action' => 'RESET_RESIDENT_PIN',
                 'target_type' => 'profile',
                 'target_id' => $resident->id,
-                'details' => "Reset PIN warga {$resident->full_name} oleh admin",
+                'details' => "Reset PIN warga {$resident->full_name} oleh admin. Undangan aktivasi baru diterbitkan.",
                 'ip_address' => $request->ip(),
             ]);
 
-            return back()->with('success', $msg)->with('activation_url', $newPin === '' ? route('register', ['token' => $resident->issueActivationToken()]) : null);
+            return back()->with('success', "PIN nasabah {$resident->full_name} di-reset. Bagikan undangan aktivasi agar warga membuat PIN baru sendiri.")
+                ->with('activation_url', route('register', ['token' => $resident->issueActivationToken()]));
         });
     }
 
@@ -241,6 +224,13 @@ class ResidentController extends Controller
         $resident = $action->execute($request->user(), $id, $validated['admin_password']);
 
         return back()->with('success', "Data pribadi warga dianonimkan. Riwayat transaksinya tetap tercatat sebagai {$resident->full_name}.");
+    }
+
+    public function issueWithdrawalKey(IssueWithdrawalKeyRequest $request, IssueWithdrawalKeyAction $action, string $id): RedirectResponse
+    {
+        ['resident' => $resident, 'key' => $key] = $action->execute($id, $request->user());
+
+        return back()->with('issued_withdrawal_key', ['resident_name' => $resident->full_name, 'key' => $key]);
     }
 
     public function approveRegistration(Request $request, string $id): RedirectResponse
@@ -338,7 +328,7 @@ class ResidentController extends Controller
                 ? 'Permintaan '.$result['transaction_id'].' sudah diproses sebelumnya. Periksa statusnya sebelum menyalurkan dana.'
                 : 'Saldo Rp '.number_format($result['withdrawn_amount'], 0, ',', '.').' ditahan. Konfirmasi setelah dana disalurkan.';
 
-            return redirect()->route('admin.residents.index')->with($result['replayed'] ? 'info' : 'success', $message);
+            return redirect()->route('admin.withdrawals.index')->with($result['replayed'] ? 'info' : 'success', $message);
         } catch (UniqueConstraintViolationException $exception) {
             return back()->with('error', 'Identitas transaksi sudah digunakan. Muat ulang formulir.');
         } catch (ModelNotFoundException|\InvalidArgumentException $e) {
@@ -348,8 +338,14 @@ class ResidentController extends Controller
 
     public function resolveWithdrawal(Request $request, ResolveWithdrawalAction $action, string $id): RedirectResponse
     {
-        $validated = $request->validate(['status' => 'required|in:paid,cancelled']);
-        $transaction = $action->execute($request->user(), $id, $validated['status']);
+        $validated = $request->validate([
+            'status' => ['required', 'in:paid,cancelled'],
+            'reason' => ['required_if:status,cancelled', 'nullable', 'string', 'max:255'],
+        ], [
+            'reason.required_if' => 'Tulis alasan pembatalan agar warga tahu penyebabnya.',
+            'reason.max' => 'Alasan pembatalan maksimal 255 karakter.',
+        ]);
+        $transaction = $action->execute($request->user(), $id, $validated['status'], $validated['reason'] ?? null);
 
         return $transaction->payout_status === Transaction::PAYOUT_PAID
             ? back()->with('success', 'Penyaluran dana terkonfirmasi.')->with('withdrawal_receipt', $transaction->receiptData())

@@ -2,18 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\DonateBalanceAction;
 use App\Actions\ExportResidentDataAction;
 use App\Actions\SubmitDepositRequestAction;
 use App\Http\Requests\AuthorizeWithdrawalRequest;
 use App\Http\Requests\UpdateResidentProfileRequest;
 use App\Models\AuditLog;
+use App\Models\CollectionSchedule;
 use App\Models\DepositRequest;
 use App\Models\Profile;
+use App\Models\Tenant;
 use App\Models\WasteCategory;
 use App\Services\DisbursementService;
 use App\Services\PinLockout;
 use App\Services\QrCodeService;
+use App\Services\WithdrawalLimitService;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -115,7 +120,10 @@ class ResidentDashboardController extends Controller
             ->take(6)
             ->get();
 
+        $nextSchedule = CollectionSchedule::forTenant($resident->tenant_id)->upcoming()->first();
+
         return view('warga.dashboard', [
+            'nextSchedule' => $nextSchedule,
             'resident' => $resident,
             'recentTransactions' => $recentTransactions,
             'categoryBreakdown' => $categoryBreakdown,
@@ -172,10 +180,11 @@ class ResidentDashboardController extends Controller
         $txQuery->inPeriod($period);
 
         if (! empty($query)) {
-            $txQuery->where(function ($q) use ($query) {
-                $q->whereLike('notes', "%{$query}%")
-                    ->orWhereHas('items.category', function ($cq) use ($query) {
-                        $cq->whereLike('name', "%{$query}%");
+            $pattern = $this->containsPattern($query);
+            $txQuery->where(function ($q) use ($pattern) {
+                $q->whereLike('notes', $pattern)
+                    ->orWhereHas('items.category', function ($cq) use ($pattern) {
+                        $cq->whereLike('name', $pattern);
                     });
             });
         }
@@ -232,11 +241,86 @@ class ResidentDashboardController extends Controller
             'qrPayload' => json_encode($qrData, JSON_UNESCAPED_SLASHES),
             'qrData' => $qrData,
             'hasPendingPayout' => $resident->transactions()->pendingPayout()->exists(),
-            'hasWithdrawalKey' => $resident->withdrawal_key_hash !== null,
-            'channels' => DisbursementService::CHANNELS,
+        ]);
+    }
+
+    public function pencairan(Request $request, WithdrawalLimitService $limits): View
+    {
+        $resident = $this->getResident($request);
+        $tenant = Tenant::findOrFail($resident->tenant_id);
+        $approval = $resident->withdrawal_approval;
+        $expiresAt = $approval ? CarbonImmutable::parse($approval['expires_at']) : null;
+
+        return view('warga.pencairan', [
+            'resident' => $resident,
+            'activeApproval' => $expiresAt?->isFuture() ? [
+                'amount' => (int) $approval['amount'],
+                'channel' => DisbursementService::CHANNELS[$approval['channel'] ?? 'tunai'] ?? DisbursementService::CHANNELS['tunai'],
+                'expires_at' => $expiresAt->timezone(config('app.business_timezone')),
+            ] : null,
+            'withdrawals' => $resident->transactions()->where('type', 'withdrawal')->latest()->orderByDesc('id')->paginate(10),
+            'tenant' => $tenant,
+            'remainingToday' => $limits->remainingToday($tenant, $resident),
             'banks' => DisbursementService::BANKS,
             'ewallets' => DisbursementService::EWALLETS,
         ]);
+    }
+
+    public function schedules(Request $request): View
+    {
+        $resident = $this->getResident($request);
+
+        return view('warga.jadwal', [
+            'resident' => $resident,
+            'schedules' => CollectionSchedule::forTenant($resident->tenant_id)->upcoming()->get(),
+        ]);
+    }
+
+    public function notifications(Request $request): View
+    {
+        $resident = $this->getResident($request);
+        $notifications = $resident->notifications()->latest()->take(30)->get();
+        $resident->unreadNotifications()->update(['read_at' => now()]);
+
+        return view('warga.pemberitahuan', ['resident' => $resident, 'notifications' => $notifications]);
+    }
+
+    public function donate(Request $request, DonateBalanceAction $action): RedirectResponse
+    {
+        $validated = $request->validateWithBag('donation', [
+            'amount' => ['required', 'integer', 'min:1'],
+            'current_pin' => ['required', 'digits:4'],
+        ], ['current_pin.digits' => 'PIN harus terdiri dari 4 digit angka.']);
+
+        $donation = $action->execute($this->getResident($request), (int) $validated['amount'], $validated['current_pin']);
+
+        return back()->with('success', 'Terima kasih. Sedekah Rp '.number_format($donation->total_amount, 0, ',', '.').' sudah masuk ke kas RT.');
+    }
+
+    public function revokeWithdrawalApproval(Request $request): RedirectResponse
+    {
+        return DB::transaction(function () use ($request): RedirectResponse {
+            $resident = Profile::where('role', 'resident')->lockForUpdate()->findOrFail($this->getResident($request)->id);
+            if ($resident->withdrawal_approval === null) {
+                return back()->with('info', 'Tidak ada kode persetujuan yang aktif.');
+            }
+
+            $resident->withdrawal_approval = null;
+            $resident->save();
+
+            AuditLog::create([
+                'actor_id' => $resident->id,
+                'tenant_id' => $resident->tenant_id,
+                'actor_name' => $resident->full_name,
+                'action' => 'RESIDENT_REVOKE_WITHDRAWAL_APPROVAL',
+                'target_type' => 'profile',
+                'target_id' => $resident->id,
+                'details' => 'Nasabah membatalkan kode persetujuan pencairan yang belum dipakai.',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return back()->with('success', 'Kode persetujuan dibatalkan. Pengurus tidak dapat lagi memakainya.');
+        });
     }
 
     public function exportData(Request $request, ExportResidentDataAction $action): JsonResponse
@@ -249,7 +333,7 @@ class ResidentDashboardController extends Controller
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    public function authorizeWithdrawal(AuthorizeWithdrawalRequest $request, PinLockout $pinLockout): RedirectResponse
+    public function authorizeWithdrawal(AuthorizeWithdrawalRequest $request, PinLockout $pinLockout, WithdrawalLimitService $limits): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -261,7 +345,7 @@ class ResidentDashboardController extends Controller
         $channelLabel = DisbursementService::formatChannelLabel($channel, $provider, $accountNumber, $accountHolder);
 
         $pinError = null;
-        $code = DB::transaction(function () use ($request, $validated, $channel, $provider, $accountNumber, $accountHolder, $channelLabel, $pinLockout, &$pinError): ?string {
+        $code = DB::transaction(function () use ($request, $validated, $channel, $provider, $accountNumber, $accountHolder, $channelLabel, $pinLockout, $limits, &$pinError): ?string {
             $resident = Profile::where('role', 'resident')->active()->lockForUpdate()->findOrFail($this->getResident($request)->id);
             if (! $pinLockout->verify($resident, $validated['current_pin'])) {
                 $pinError = $pinLockout->lockMessage($resident) ?? 'PIN saat ini tidak sesuai.';
@@ -271,10 +355,13 @@ class ResidentDashboardController extends Controller
             if (! $resident->withdrawal_key_hash || ! Hash::check($validated['withdrawal_key'], $resident->withdrawal_key_hash)) {
                 throw ValidationException::withMessages(['withdrawal_key' => $resident->withdrawal_key_hash
                     ? 'Kunci pencairan tidak sesuai.'
-                    : 'Kunci pencairan belum diterbitkan. Hubungi operator untuk verifikasi identitas.']);
+                    : 'Kunci pencairan belum diterbitkan. Temui petugas RT dengan membawa kartu identitas.']);
             }
             if ($validated['amount'] > $resident->balance) {
                 throw ValidationException::withMessages(['amount' => 'Saldo tidak mencukupi.']);
+            }
+            if ($limitError = $limits->violation(Tenant::findOrFail($resident->tenant_id), $resident, (int) $validated['amount'])) {
+                throw ValidationException::withMessages(['amount' => $limitError]);
             }
 
             $code = strtoupper(Str::random(12));

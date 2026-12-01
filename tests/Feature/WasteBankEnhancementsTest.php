@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\RecordDepositAction;
 use App\Models\AuditLog;
+use App\Models\CollectionSchedule;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
@@ -96,6 +97,7 @@ class WasteBankEnhancementsTest extends TestCase
     {
         $admin = $this->getAdmin();
         $tenant = Tenant::findOrFail($admin->tenant_id);
+        CollectionSchedule::query()->delete();
         $tenant->update([
             'collection_schedule' => 'Minggu Pertama Setiap Bulan',
             'next_collection_date' => now()->addDays(3)->format('Y-m-d'),

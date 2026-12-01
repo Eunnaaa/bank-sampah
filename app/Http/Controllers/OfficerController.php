@@ -119,6 +119,27 @@ class OfficerController extends Controller
         });
     }
 
+    public function reactivate(Request $request, string $id): RedirectResponse
+    {
+        return DB::transaction(function () use ($request, $id): RedirectResponse {
+            $officer = Profile::forTenant($request->user()->tenant_id)->where('role', 'officer')->deactivated()->lockForUpdate()->findOrFail($id);
+            $officer->forceFill(['deactivated_at' => null])->save();
+
+            AuditLog::create([
+                'actor_id' => $request->user()->id,
+                'tenant_id' => $officer->tenant_id,
+                'actor_name' => $request->user()->full_name,
+                'action' => 'REACTIVATE_OFFICER',
+                'target_type' => 'profile',
+                'target_id' => $officer->id,
+                'details' => 'Akun petugas diaktifkan kembali.',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return back()->with('success', "Akses petugas {$officer->full_name} dipulihkan. Atur ulang kata sandinya jika perlu.");
+        });
+    }
+
     public function deactivate(Request $request, string $id): RedirectResponse
     {
         return DB::transaction(function () use ($request, $id): RedirectResponse {

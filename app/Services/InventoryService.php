@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\OfftakerSaleItem;
+use App\Models\StockAdjustment;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
@@ -37,13 +38,21 @@ class InventoryService
             ->get()
             ->keyBy('category_id');
 
-        return $categories->map(function (WasteCategory $cat) use ($inflowAggregates, $outflowAggregates) {
+        $adjustmentAggregates = StockAdjustment::forTenant($tenantId)
+            ->groupBy('category_id')
+            ->selectRaw('category_id, coalesce(sum(weight), 0) as total_weight, coalesce(sum(case when weight < 0 then cost_value else 0 end), 0) as shrinkage_value')
+            ->get()
+            ->keyBy('category_id');
+
+        return $categories->map(function (WasteCategory $cat) use ($inflowAggregates, $outflowAggregates, $adjustmentAggregates) {
             $in = $inflowAggregates->get($cat->id);
             $out = $outflowAggregates->get($cat->id);
+            $adjustment = $adjustmentAggregates->get($cat->id);
 
             $inWeight = round((float) ($in?->total_weight ?? 0), 2);
             $outWeight = round((float) ($out?->total_weight ?? 0), 2);
-            $currentStock = round($inWeight - $outWeight, 2);
+            $adjustmentWeight = round((float) ($adjustment?->total_weight ?? 0), 2);
+            $currentStock = round($inWeight - $outWeight + $adjustmentWeight, 2);
 
             return [
                 'category_id' => $cat->id,
@@ -53,6 +62,8 @@ class InventoryService
                 'buying_price' => $cat->price_per_unit,
                 'in_weight' => $inWeight,
                 'out_weight' => $outWeight,
+                'adjustment_weight' => $adjustmentWeight,
+                'shrinkage_value' => (int) ($adjustment?->shrinkage_value ?? 0),
                 'stock_weight' => $currentStock,
                 'estimated_stock_value' => (int) round(max(0, $currentStock) * $cat->price_per_unit),
                 'total_revenue' => (int) ($out?->total_revenue ?? 0),
@@ -92,24 +103,17 @@ class InventoryService
             throw ValidationException::withMessages(['sale_date' => "Tanggal penjualan {$category->name} tidak boleh mendahului penjualan yang sudah dicatat."]);
         }
 
-        $sold = $sales->sum('weight');
-        $skip = (int) round((float) $sold * 100);
-        $deposits = $this->depositLots($category)
-            ->whereHas('transaction', fn (Builder $query): Builder => $query->where('created_at', '<', $saleDate->addDay()->startOfDay()->utc()))
-            ->lazy();
-
+        $skip = (int) round((float) $sales->sum('weight') * 100) + $this->shrinkageHundredths($category);
         $allocations = array_fill(0, count($weights), ['cost' => 0, 'unit_price' => 0]);
         $originalWeights = $weights;
         $line = 0;
 
-        foreach ($deposits as $deposit) {
-            $lot = (int) round((float) $deposit->weight * 100);
+        foreach ($this->lots($category, $saleDate->addDay()->startOfDay()) as ['hundredths' => $lot, 'price' => $price]) {
             $used = min($skip, $lot);
             $skip -= $used;
 
             while ($used < $lot) {
                 $portion = min($lot - $used, $weights[$line]);
-                $price = $deposit->price_per_unit_at_transaction;
                 // Round at each lot boundary so splitting a lot preserves its total cost.
                 $allocations[$line]['cost'] += self::priceForWeight($used + $portion, $price) - self::priceForWeight($used, $price);
                 $allocations[$line]['unit_price'] += ($portion / $originalWeights[$line]) * $price;
@@ -131,7 +135,7 @@ class InventoryService
 
     public function assertDepositHasNotBeenSold(WasteCategory $category, Transaction $deposit): void
     {
-        $sold = (int) round((float) $this->activeSaleItems($category)->sum('weight') * 100);
+        $sold = (int) round((float) $this->activeSaleItems($category)->sum('weight') * 100) + $this->shrinkageHundredths($category);
         if ($sold === 0) {
             return;
         }
@@ -147,7 +151,50 @@ class InventoryService
             }
         }
 
-        throw ValidationException::withMessages(['reason' => "Sebagian stok {$category->name} dari setoran ini sudah terjual. Koreksi penjualan terkait terlebih dahulu."]);
+        throw ValidationException::withMessages(['reason' => "Sebagian stok {$category->name} dari setoran ini sudah terjual atau dihapus lewat stok opname. Koreksi penjualan terkait terlebih dahulu."]);
+    }
+
+    /**
+     * Lot persediaan dalam urutan FIFO: setoran warga dulu, lalu kelebihan stok hasil opname tanpa modal.
+     *
+     * @return \Generator<int, array{hundredths: int, price: int}>
+     */
+    private function lots(WasteCategory $category, CarbonImmutable $before): \Generator
+    {
+        $deposits = $this->depositLots($category)
+            ->whereHas('transaction', fn (Builder $query): Builder => $query->where('created_at', '<', $before->utc()))
+            ->lazy();
+        foreach ($deposits as $deposit) {
+            yield ['hundredths' => (int) round((float) $deposit->weight * 100), 'price' => $deposit->price_per_unit_at_transaction];
+        }
+
+        $surpluses = StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)
+            ->where('weight', '>', 0)->where('created_at', '<', $before->utc())->orderBy('created_at')->orderBy('id')->lazy();
+        foreach ($surpluses as $surplus) {
+            yield ['hundredths' => (int) round((float) $surplus->weight * 100), 'price' => 0];
+        }
+    }
+
+    /**
+     * Stok sistem satu komoditas dalam perseratus satuan: setoran dikurangi penjualan, ditambah hasil opname.
+     */
+    public function stockHundredths(WasteCategory $category): int
+    {
+        $deposited = (float) TransactionItem::forTenant($category->tenant_id)->where('category_id', $category->id)
+            ->whereHas('transaction', fn (Builder $query): Builder => $query->where('type', 'deposit'))->sum('weight');
+        $sold = (float) OfftakerSaleItem::forTenant($category->tenant_id)->where('category_id', $category->id)->sum('weight');
+        $adjusted = (float) StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)->sum('weight');
+
+        return (int) round(($deposited - $sold + $adjusted) * 100);
+    }
+
+    /**
+     * Total susut hasil opname. Susut mengambil lot paling lama lebih dulu, sama seperti penjualan.
+     */
+    public function shrinkageHundredths(WasteCategory $category): int
+    {
+        return (int) round(-(float) StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)
+            ->where('weight', '<', 0)->sum('weight') * 100);
     }
 
     private function activeSaleItems(WasteCategory $category): Builder

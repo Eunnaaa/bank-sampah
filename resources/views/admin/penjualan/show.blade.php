@@ -32,7 +32,7 @@
                 </p>
             </div>
             <div style="text-align: right;">
-                <div style="font-size: 12px; color: #94a3b8; font-weight: 600;">ID NOTA</div>
+                <div style="font-size: 12px; color: #64748b; font-weight: 600;">ID NOTA</div>
                 <div style="font-family: monospace; font-size: 14px; font-weight: 700; color: #1e293b;">
                     #{{ strtoupper(substr($sale->id, 0, 8)) }}
                 </div>
@@ -96,7 +96,7 @@
                     <td style="padding: 12px 8px; text-align: right; color: #64748b;">
                         Rp {{ number_format($it->selling_price_per_unit, 0, ',', '.') }}
                     </td>
-                    <td style="padding: 12px 8px; text-align: right; color: #94a3b8; font-size: 12px;">
+                    <td style="padding: 12px 8px; text-align: right; color: #64748b; font-size: 12px;">
                         Rp {{ number_format($it->buying_price_per_unit, 0, ',', '.') }}
                     </td>
                     <td style="padding: 12px 8px; text-align: right; font-weight: 700; color: #047857;">
@@ -136,7 +136,7 @@
         </div>
         @endif
 
-        <div style="margin-top: 32px; text-align: center; color: #94a3b8; font-size: 12px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
+        <div style="margin-top: 32px; text-align: center; color: #64748b; font-size: 12px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
             Dokumen ini merupakan bukti sah pencatatan penjualan komoditas daur ulang pada Sistem Informasi Si-BankSampah RT {{ $sale->tenant?->rt ?? '05' }} / RW {{ $sale->tenant?->rw ?? '08' }}.
         </div>
     </div>

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\RecordStockCountAction;
 use App\Actions\ReverseOfftakerSaleAction;
 use App\Models\AuditLog;
 use App\Models\OfftakerSale;
 use App\Models\OfftakerSaleItem;
+use App\Models\StockAdjustment;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
 use App\Services\InventoryService;
@@ -41,7 +43,10 @@ class OfftakerSaleController extends Controller
             ->orderByDesc('created_at')
             ->paginate(15);
 
-        return view('admin.penjualan.index', compact('inventorySummary', 'metrics', 'sales'));
+        $adjustments = StockAdjustment::forTenant($tenantId)->with(['category:id,name,unit', 'officer:id,full_name'])
+            ->latest()->orderByDesc('id')->take(10)->get();
+
+        return view('admin.penjualan.index', compact('inventorySummary', 'metrics', 'sales', 'adjustments'));
     }
 
     /**
@@ -211,6 +216,23 @@ class OfftakerSaleController extends Controller
             ->findOrFail($id);
 
         return view('admin.penjualan.show', compact('sale'));
+    }
+
+    public function recordStockCount(Request $request, RecordStockCountAction $action): RedirectResponse
+    {
+        $validated = $request->validate([
+            'category_id' => ['required', 'uuid'],
+            'counted_weight' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
+            'reason' => ['required', 'string', 'max:255'],
+        ], [
+            'counted_weight.required' => 'Isi berat hasil hitung fisik.',
+            'counted_weight.min' => 'Berat hasil hitung tidak boleh negatif.',
+            'reason.required' => 'Tulis alasan selisih stok.',
+        ]);
+
+        $adjustment = $action->execute($request->user(), $validated['category_id'], (int) round((float) $validated['counted_weight'] * 100), $validated['reason']);
+
+        return back()->with('success', 'Hasil opname tercatat. Selisih '.number_format((float) $adjustment->weight, 2, ',', '.').' dan nilai susut Rp '.number_format($adjustment->cost_value, 0, ',', '.').'.');
     }
 
     public function reverse(Request $request, ReverseOfftakerSaleAction $action, string $id): RedirectResponse

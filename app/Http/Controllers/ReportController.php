@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
 use App\Services\PdfReportService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,7 +50,12 @@ class ReportController extends Controller
         $txQuery = (clone $query)->with(['resident', 'officer', 'items.category'])->withExists('reversal');
         $transactions = $txQuery->orderByPostedAt()->paginate(15)->withQueryString();
 
+        $periodLabel = $this->periodLabel($request);
+        $range = ['period' => $period, 'type' => $type] + $request->only('from', 'to');
+
         return view('admin.laporan', compact(
+            'periodLabel',
+            'range',
             'period',
             'type',
             'totalDeposit',
@@ -71,9 +77,9 @@ class ReportController extends Controller
         if ($request->filled('q')) {
             $q = $request->q;
             $query->where(function ($sub) use ($q) {
-                $sub->whereLike('actor_name', "%{$q}%")
+                $sub->whereLike('actor_name', $this->containsPattern($q))
                     ->orWhere(fn (Builder $search): Builder => $search->whereNotIn('action', AuditLog::LEGACY_PAYOUT_ACTIONS)
-                        ->whereLike('details', "%{$q}%"));
+                        ->whereLike('details', $this->containsPattern($q)));
             });
         }
 
@@ -135,7 +141,7 @@ class ReportController extends Controller
                     $tx->id,
                     $tx->posted_at->timezone(config('app.business_timezone'))->format('Y-m-d H:i:s'),
                     match (true) {
-                        $tx->reversal_of_id !== null => 'KOREKSI_SETORAN',
+                        $tx->reversal_of_id !== null => $tx->type === 'deposit' ? 'KOREKSI_SETORAN' : 'KOREKSI_PENCAIRAN',
                         $tx->isDepositCredit() => 'SETORAN',
                         default => 'PENCAIRAN_'.strtoupper($tx->withdrawalChannel()),
                     },
@@ -165,12 +171,7 @@ class ReportController extends Controller
         $tenant = $user->tenant ?? Tenant::findOrFail($user->tenant_id);
 
         $query = $this->filteredTransactions($request);
-        $period = $request->input('period') ?: 'month';
-        $periodLabel = match ($period) {
-            'today' => 'Hari Ini',
-            'month' => 'Bulan Ini ('.now(config('app.business_timezone'))->translatedFormat('F Y').')',
-            default => 'Semua Periode',
-        };
+        $periodLabel = $this->periodLabel($request);
 
         $totalDeposit = (clone $query)->where('type', 'deposit')->sum('total_amount');
         $totalWithdrawal = (clone $query)->where('type', 'withdrawal')->sum('total_amount');
@@ -222,16 +223,11 @@ class ReportController extends Controller
         $tenant = $user->tenant ?? Tenant::findOrFail($user->tenant_id);
 
         $query = $this->filteredTransactions($request);
-        $period = $request->input('period') ?: 'month';
-        $periodLabel = match ($period) {
-            'today' => 'Hari Ini',
-            'month' => 'Bulan Ini ('.now(config('app.business_timezone'))->translatedFormat('F Y').')',
-            default => 'Semua Periode',
-        };
+        $periodLabel = $this->periodLabel($request);
 
         $transactionIds = (clone $query)->limit(self::LEDGER_PDF_LIMIT + 1)->pluck('id');
         if ($transactionIds->count() > self::LEDGER_PDF_LIMIT) {
-            return redirect()->route('admin.reports.index', $request->only('period', 'type'))
+            return redirect()->route('admin.reports.index', $request->only('period', 'type', 'from', 'to'))
                 ->with('error', 'Buku besar PDF dibatasi hingga 1.000 transaksi. Pilih periode yang lebih pendek atau ekspor buku besar sebagai CSV.');
         }
 
@@ -260,13 +256,53 @@ class ReportController extends Controller
     private function filteredTransactions(Request $request): Builder
     {
         $request->validate([
-            'period' => 'nullable|in:today,month,all',
-            'type' => 'nullable|in:deposit,withdrawal',
+            'period' => ['nullable', 'in:today,month,year,range,all'],
+            'type' => ['nullable', 'in:deposit,withdrawal'],
+            'from' => ['required_if:period,range', 'nullable', 'date_format:Y-m-d'],
+            'to' => ['required_if:period,range', 'nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ], [
+            'from.required_if' => 'Pilih tanggal awal.',
+            'to.required_if' => 'Pilih tanggal akhir.',
+            'to.after_or_equal' => 'Tanggal akhir tidak boleh sebelum tanggal awal.',
         ]);
 
-        return Transaction::forTenant($request->user()->tenant_id)->posted()
-            ->inPeriod(($request->input('period') ?: 'month'))
+        $query = Transaction::forTenant($request->user()->tenant_id)->posted()
             ->when($request->filled('type'), fn (Builder $query): Builder => $query->where('type', $request->type));
+
+        if ($request->input('period') !== 'range') {
+            return $query->inPeriod($request->input('period') ?: 'month');
+        }
+
+        [$from, $to] = $this->rangeBounds($request);
+
+        return $query->whereRaw('coalesce(payout_paid_at, created_at) >= ?', [$from->utc()])
+            ->whereRaw('coalesce(payout_paid_at, created_at) < ?', [$to->addDay()->utc()]);
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function rangeBounds(Request $request): array
+    {
+        $timezone = config('app.business_timezone');
+
+        return [
+            CarbonImmutable::createFromFormat('Y-m-d', $request->input('from'), $timezone)->startOfDay(),
+            CarbonImmutable::createFromFormat('Y-m-d', $request->input('to'), $timezone)->startOfDay(),
+        ];
+    }
+
+    private function periodLabel(Request $request): string
+    {
+        $now = now(config('app.business_timezone'));
+
+        return match ($request->input('period') ?: 'month') {
+            'today' => 'Hari Ini',
+            'month' => 'Bulan Ini ('.$now->translatedFormat('F Y').')',
+            'year' => 'Tahun Ini ('.$now->format('Y').')',
+            'range' => implode(' s.d. ', array_map(fn (CarbonImmutable $day): string => $day->translatedFormat('d M Y'), $this->rangeBounds($request))),
+            default => 'Semua Periode',
+        };
     }
 
     /**

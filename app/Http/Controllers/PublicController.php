@@ -43,14 +43,14 @@ class PublicController extends Controller
     {
         $search = $request->query('q');
         $query = Profile::where('role', 'resident')->active();
-        $tenantId = $request->user()?->tenant_id;
+        $tenantId = $request->user()?->isOfficer() ? $request->user()->tenant_id : null;
         $query->when($tenantId, fn (Builder $query): Builder => $query->forTenant($tenantId))
             ->when(! $tenantId, fn (Builder $query): Builder => $query->whereRaw('1 = 0'));
 
         if ($search) {
             $query->where(function ($q) use ($search) {
-                $q->whereLike('full_name', "%{$search}%")
-                    ->orWhereLike('house_number', "%{$search}%");
+                $q->whereLike('full_name', $this->containsPattern($search))
+                    ->orWhereLike('house_number', $this->containsPattern($search));
             });
         }
 

@@ -5,10 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $title ?? 'Si-BankSampah — Pengelolaan Bank Sampah Warga RT/RW' }}</title>
     
-    <!-- Google Fonts DM Sans & Manrope -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     
     <!-- CSS Utama (100% Identik) -->
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">

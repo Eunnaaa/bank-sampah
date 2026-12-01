@@ -59,13 +59,14 @@ class FinancialSecurityTest extends TestCase
         $this->post('/login', ['phone' => $resident->phone_number, 'pin' => '1234'])->assertRedirect();
         $oldSession = session()->all();
         $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
-            ->post('/admin/warga/'.$resident->id.'/reset-pin', ['new_pin' => '5678'])->assertSessionHas('success');
+            ->post('/admin/warga/'.$resident->id.'/reset-pin')->assertSessionHas('success');
+        $token = Str::after(session('activation_url'), 'token=');
         $this->assertSame($resident->withdrawal_key_hash, $resident->fresh()->withdrawal_key_hash);
         Auth::forgetGuards();
 
         $this->withSession($oldSession)->getJson('/api/warga/ringkasan')->assertUnauthorized();
         $this->withSession(['resident_id' => $resident->id])->getJson('/api/warga/ringkasan')->assertUnauthorized();
-        $this->post('/login', ['phone' => $resident->phone_number, 'pin' => '5678'])->assertRedirect();
+        $this->post(route('register.post'), ['token' => $token, 'pin' => '5678', 'pin_confirmation' => '5678'])->assertRedirect();
         $this->getJson('/api/warga/ringkasan')->assertOk();
     }
 
@@ -102,7 +103,7 @@ class FinancialSecurityTest extends TestCase
         $this->assertSame(1500, $approval['amount']);
         $this->assertArrayNotHasKey('withdrawal_approval', $resident->fresh()->toArray());
         $this->assertStringNotContainsString($code, AuditLog::where('action', 'AUTHORIZE_WITHDRAWAL')->sole()->details);
-        $this->get('/warga/profil')->assertOk()->assertSee($code)->assertSee('Rp 1.500');
+        $this->get('/warga/pencairan')->assertOk()->assertSee($code)->assertSee('Rp 1.500');
     }
 
     #[TestWith([0, '1234', 'amount'])]
@@ -220,7 +221,7 @@ class FinancialSecurityTest extends TestCase
         $this->assertSame(Transaction::PAYOUT_PENDING, $transaction->payout_status);
         $this->assertNull($transaction->receipt_snapshot);
         $this->assertNull($resident->fresh()->withdrawal_approval);
-        $this->get('/admin/warga')->assertOk()->assertSee($transaction->id)->assertSee('Konfirmasi Dana Disalurkan');
+        $this->get('/admin/pencairan')->assertOk()->assertSee($transaction->id)->assertSee('Konfirmasi Dana Disalurkan');
         $request['request_id'] = (string) Str::uuid();
         $this->post('/admin/warga/tarik', $request)->assertSessionHas('error');
         $this->assertSame(9000, (int) $resident->fresh()->balance);
@@ -394,7 +395,7 @@ class FinancialSecurityTest extends TestCase
         $otherResident->full_name = 'Identitas RT Lain';
         $otherResident->save();
 
-        $this->actingAs($resident)->get('/warga')->assertOk()->assertSee($resident->full_name)->assertDontSee($otherResident->full_name);
+        $this->actingAs(Profile::where('role', 'officer')->firstOrFail())->get('/warga')->assertOk()->assertSee($resident->full_name)->assertDontSee($otherResident->full_name);
     }
 
     public function test_failed_approval_audit_does_not_leave_a_usable_code(): void

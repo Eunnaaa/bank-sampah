@@ -42,8 +42,8 @@ class DisbursementTest extends TestCase
         $this->assertSame('Transfer BCA (603987210432) a.n Budi Santoso', $approval['channel_label']);
         $this->assertStringNotContainsString('603987210432', $resident->fresh()->getRawOriginal('withdrawal_approval'));
 
-        // Check profil view contains the generated code and method
-        $this->get('/warga/profil')
+        // Check the withdrawal page contains the generated code and method
+        $this->get('/warga/pencairan')
             ->assertOk()
             ->assertSee($code)
             ->assertSee('Transfer Rekening Bank')
@@ -68,7 +68,7 @@ class DisbursementTest extends TestCase
         $resolveUrl = route('admin.withdrawals.resolve', $transaction->id);
         $this->assertSame(Transaction::PAYOUT_PENDING, $transaction->payout_status);
         $this->assertStringNotContainsString('603987210432', $transaction->getRawOriginal('payout_destination'));
-        $this->get('/admin/warga')->assertOk()->assertSee('603987210432')->assertDontSee('Bukti Pencairan');
+        $this->get('/admin/pencairan')->assertOk()->assertSee('603987210432')->assertDontSee('Bukti Pencairan');
         $this->getJson(route('admin.transactions.show', $transaction->id))->assertNotFound();
         $this->get('/admin/laporan?type=withdrawal')->assertOk()->assertViewHas('totalWithdrawal', 0);
         $this->assertStringNotContainsString('PENCAIRAN_TRANSFER_BANK', $this->get('/admin/laporan/export-ledger?type=withdrawal')->streamedContent());
@@ -78,7 +78,7 @@ class DisbursementTest extends TestCase
         $this->get('/admin/audit-log')->assertOk()->assertDontSee('603987210432');
         $this->post($resolveUrl, ['status' => 'paid'])->assertForbidden();
 
-        $this->actingAs($admin)->from(route('admin.residents.index'))->post($resolveUrl, ['status' => 'paid'])
+        $this->actingAs($admin)->from(route('admin.withdrawals.index'))->post($resolveUrl, ['status' => 'paid'])
             ->assertSessionHas('withdrawal_receipt.id', $transaction->id);
 
         $receipt = session('withdrawal_receipt');
@@ -88,7 +88,7 @@ class DisbursementTest extends TestCase
         $this->assertStringNotContainsString('603987210432', $receipt['whatsappUrl']);
 
         // Admin view displays the WhatsApp proof button and channel label
-        $this->get('/admin/warga')
+        $this->get('/admin/pencairan')
             ->assertOk()
             ->assertSee('Bukti Pencairan')
             ->assertSee('Transfer Rekening Bank')
@@ -97,7 +97,7 @@ class DisbursementTest extends TestCase
 
         $this->post($resolveUrl, ['status' => 'paid'])->assertSessionHas('withdrawal_receipt.id', $transaction->id);
         $this->assertSame(1, AuditLog::where('action', 'CONFIRM_WITHDRAWAL')->count());
-        $this->post($resolveUrl, ['status' => 'cancelled'])->assertSessionHasErrors('payout');
+        $this->post($resolveUrl, ['status' => 'cancelled', 'reason' => 'Dana gagal ditransfer'])->assertSessionHasErrors('payout');
         $this->assertSame(Transaction::PAYOUT_PAID, $transaction->fresh()->payout_status);
         $this->assertNull($transaction->fresh()->payout_destination);
         $csv = $this->get('/admin/laporan/export-ledger?type=withdrawal')->assertOk()->streamedContent();
@@ -123,8 +123,8 @@ class DisbursementTest extends TestCase
 
         $transaction = Transaction::sole();
         $url = route('admin.withdrawals.resolve', $transaction);
-        $this->post($url, ['status' => 'cancelled'])->assertSessionHas('success');
-        $this->post($url, ['status' => 'cancelled'])->assertSessionHas('success');
+        $this->post($url, ['status' => 'cancelled', 'reason' => 'Warga tidak datang'])->assertSessionHas('success');
+        $this->post($url, ['status' => 'cancelled', 'reason' => 'Warga tidak datang'])->assertSessionHas('success');
         $this->post($url, ['status' => 'paid'])->assertSessionHasErrors('payout');
 
         $this->assertSame(5000, (int) $resident->fresh()->balance);

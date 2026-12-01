@@ -9,6 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ResidentAuthMiddleware
 {
+    public const SHARED_DEVICE_IDLE_SECONDS = 180;
+
     /**
      * Handle an incoming request.
      */
@@ -45,8 +47,20 @@ class ResidentAuthMiddleware
             return redirect()->route('warga.login')->with('error', 'Sesi nasabah telah kedaluwarsa. Silakan masuk kembali.');
         }
 
+        if ($request->session()->get('shared_device')) {
+            if (now()->getTimestamp() - (int) $request->session()->get('last_activity_at') > self::SHARED_DEVICE_IDLE_SECONDS) {
+                auth()->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('warga.login')->with('info', 'Sesi di perangkat pos berakhir otomatis setelah 3 menit tidak aktif.');
+            }
+            $request->session()->put('last_activity_at', now()->getTimestamp());
+        }
+
         $request->attributes->set('resident', $resident);
         view()->share('currentResident', $resident);
+        view()->share('unreadNotificationCount', $resident->unreadNotifications()->count());
 
         return $next($request);
     }

@@ -217,6 +217,11 @@
                     </div>
                 </div>
 
+                <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; margin: 4px 0 12px;">
+                    <input type="checkbox" name="shared_device" value="1" style="margin-top: 3px;">
+                    <span>Perangkat bersama di pos RT (warga otomatis keluar setelah 3 menit tidak aktif)</span>
+                </label>
+
                 <button class="auth-submit-btn" type="submit">
                     <x-icon name="lock" size="16" />
                     <span>Masuk</span>

@@ -5,9 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $title ?? 'Area Pengurus — Si-BankSampah' }}</title>
     
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     <x-alpine />
 </head>
@@ -47,12 +45,27 @@
                     <span>Gudang &amp; Pengepul</span>
                     @if(request()->routeIs('admin.sales.*'))<i></i>@endif
                 </a>
+                <a href="{{ route('admin.schedules.index') }}" class="{{ request()->routeIs('admin.schedules.*') ? 'active' : '' }}">
+                    <span><x-icon name="clock" size="18" /></span>
+                    <span>Jadwal Pengepulan</span>
+                    @if(request()->routeIs('admin.schedules.*'))<i></i>@endif
+                </a>
                 <a href="{{ route('admin.residents.index') }}" class="{{ request()->routeIs('admin.residents.*') ? 'active' : '' }}">
                     <span><x-icon name="users" size="18" /></span>
                     <span>Warga</span>
                     @if(request()->routeIs('admin.residents.*'))<i></i>@endif
                 </a>
                 @can('admin-only')
+                <a href="{{ route('admin.withdrawals.index') }}" class="{{ request()->routeIs('admin.withdrawals.*') ? 'active' : '' }}">
+                    <span><x-icon name="dollar-sign" size="18" /></span>
+                    <span>Pencairan</span>
+                    @if(request()->routeIs('admin.withdrawals.*'))<i></i>@endif
+                </a>
+                <a href="{{ route('admin.cash.index') }}" class="{{ request()->routeIs('admin.cash.*') ? 'active' : '' }}">
+                    <span><x-icon name="credit-card" size="18" /></span>
+                    <span>Buku Kas</span>
+                    @if(request()->routeIs('admin.cash.*'))<i></i>@endif
+                </a>
                 <a href="{{ route('admin.officers.index') }}" class="{{ request()->routeIs('admin.officers.*') ? 'active' : '' }}">
                     <span><x-icon name="user" size="18" /></span>
                     <span>Petugas RT</span>

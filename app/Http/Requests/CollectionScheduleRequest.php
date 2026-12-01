@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+
+class CollectionScheduleRequest extends FormRequest
+{
+    /**
+     * Determine if the user is authorized to make this request.
+     */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'title' => ['required', 'string', 'max:100'],
+            'collection_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.now(config('app.business_timezone'))->toDateString()],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['nullable', 'date_format:H:i', 'after:start_time'],
+            'location' => ['required', 'string', 'max:150'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'title.required' => 'Isi nama kegiatan pengepulan.',
+            'collection_date.required' => 'Pilih tanggal pengepulan.',
+            'collection_date.after_or_equal' => 'Tanggal pengepulan tidak boleh sebelum hari ini.',
+            'start_time.required' => 'Isi jam mulai.',
+            'end_time.after' => 'Jam selesai harus setelah jam mulai.',
+            'location.required' => 'Isi lokasi pengepulan.',
+        ];
+    }
+}

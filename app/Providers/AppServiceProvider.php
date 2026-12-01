@@ -38,7 +38,7 @@ class AppServiceProvider extends ServiceProvider
                 $account = (string) $request->input('resident_id', '');
             } elseif ($request->route()->getActionMethod() === 'register' && is_string($token = $request->input('token')) && $token !== '') {
                 $account = 'invitation:'.hash('sha256', $token);
-            } elseif ($request->routeIs('admin.password.update') || in_array($request->route()->getActionMethod(), ['changePin', 'authorizeWithdrawal', 'updateProfile', 'deactivate', 'anonymize'], true)) {
+            } elseif ($request->routeIs('admin.password.update') || in_array($request->route()->getActionMethod(), ['changePin', 'authorizeWithdrawal', 'updateProfile', 'deactivate', 'anonymize', 'issueWithdrawalKey', 'donate'], true)) {
                 $account = (string) ($request->user()?->id ?? $request->session()->get('resident_id', ''));
             }
 
@@ -48,10 +48,16 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('registrations', fn (Request $request): Limit => $request->filled('token')
+            ? Limit::none()
+            : Limit::perHour(10)->by('registration:'.$request->ip()));
+
         RateLimiter::for('withdrawals', fn (Request $request): Limit => Limit::perMinute(10)->by('withdrawal:'.$request->user()->id));
 
         Gate::define('admin-only', function (Profile $user) {
             return $user->role === 'admin';
         });
+
+        Gate::define('officer-only', fn (Profile $user): bool => $user->role === 'officer');
     }
 }

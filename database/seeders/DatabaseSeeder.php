@@ -86,5 +86,7 @@ class DatabaseSeeder extends Seeder
                 'is_active' => true,
             ]);
         }
+
+        $this->call(CollectionScheduleSeeder::class);
     }
 }

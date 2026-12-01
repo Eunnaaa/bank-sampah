@@ -65,7 +65,20 @@
         </div>
     </div>
 
-    @if($resident->tenant && ($resident->tenant->collection_schedule || $resident->tenant->next_collection_date))
+    @if($nextSchedule)
+    <a href="{{ route('warga.schedules.index') }}" style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border: 1.5px solid #a7f3d0; border-radius: 14px; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; text-decoration: none;">
+        <span style="display: flex; align-items: center; gap: 12px;">
+            <span style="width: 38px; height: 38px; border-radius: 10px; background: #059669; color: white; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <x-icon name="clock" size="18" />
+            </span>
+            <span>
+                <strong style="color: #065f46; font-size: 14px; display: block;">Jadwal Pengepulan Berikutnya: {{ $nextSchedule->title }}</strong>
+                <span style="color: #047857; font-size: 13px;">{{ $nextSchedule->collection_date->translatedFormat('l, d F Y') }} · {{ $nextSchedule->timeRange() }} · {{ $nextSchedule->location }}</span>
+            </span>
+        </span>
+        <span style="font-size: 11.5px; font-weight: 800; color: #065f46; background: #ffffff; padding: 4px 10px; border-radius: 20px; border: 1px solid #6ee7b7;">Lihat Semua Jadwal</span>
+    </a>
+    @elseif($resident->tenant && ($resident->tenant->collection_schedule || $resident->tenant->next_collection_date))
     <div style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border: 1.5px solid #a7f3d0; border-radius: 14px; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
         <div style="display: flex; align-items: center; gap: 12px;">
             <span style="width: 38px; height: 38px; border-radius: 10px; background: #059669; color: white; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -272,7 +285,7 @@
                                     {{ $weight }} kg
                                 </span>
                             @else
-                                <span style="font-size: 11px; font-weight: 500; color: #94a3b8; margin-bottom: 6px;">-</span>
+                                <span style="font-size: 11px; font-weight: 500; color: #64748b; margin-bottom: 6px;">-</span>
                             @endif
 
                             @if($weight > 0)
@@ -329,10 +342,10 @@
                         </div>
                     </div>
                     @empty
-                    <div style="padding: 24px 16px; text-align: center; color: #94a3b8;">
+                    <div style="padding: 24px 16px; text-align: center; color: #64748b;">
                         <x-icon name="package" size="28" style="opacity: 0.4; margin-bottom: 6px;" />
                         <p style="margin: 0; font-size: 13px; font-weight: 600; color: #64748b;">Belum ada komoditas sampah tercatat.</p>
-                        <small style="color: #94a3b8;">Bawa sampah terpilah Anda saat jadwal penimbangan di pos RT.</small>
+                        <small style="color: #64748b;">Bawa sampah terpilah Anda saat jadwal penimbangan di pos RT.</small>
                     </div>
                     @endforelse
                 </div>
@@ -492,7 +505,7 @@
                         </div>
                     </div>
                     @empty
-                    <div style="padding: 24px 16px; text-align: center; color: #94a3b8; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1;">
+                    <div style="padding: 24px 16px; text-align: center; color: #64748b; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1;">
                         <x-icon name="inbox" size="28" style="opacity: 0.4; margin-bottom: 6px;" />
                         <p style="margin: 0; font-size: 13px; font-weight: 600; color: #64748b;">Belum ada riwayat mutasi tabungan.</p>
                     </div>
