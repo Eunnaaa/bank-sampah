@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Services\CashBookService;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class WithdrawalReversalTest extends TestCase
@@ -38,6 +39,48 @@ class WithdrawalReversalTest extends TestCase
 
         $this->assertSame(13000, (int) $resident->fresh()->balance);
         $this->assertFalse(Transaction::where('reversal_of_id', $paid->id)->exists());
+    }
+
+    public function test_resident_sees_a_reversed_payout_as_money_returned(): void
+    {
+        [$admin, $resident, $paid] = $this->paidWithdrawal();
+        $this->actingAs($admin)->post(route('admin.withdrawals.reverse', $paid), ['reason' => 'Salah klik', 'admin_password' => 'admin123456']);
+
+        $pages = [
+            $this->post('/cek-saldo', ['phone' => $resident->phone_number, 'pin' => '1234']),
+            $this->actingAs($resident)->withSession(['resident_id' => $resident->id])->get(route('warga.dashboard')),
+            $this->get(route('warga.riwayat')),
+        ];
+
+        foreach ($pages as $page) {
+            $page->assertOk()->assertSee('Koreksi Pencairan')->assertSee('+Rp 7.000')->assertDontSee('Koreksi Setoran');
+        }
+    }
+
+    public function test_reversed_payout_receipt_history_and_export_describe_a_payout_correction(): void
+    {
+        [$admin, $resident, $paid] = $this->paidWithdrawal();
+        $this->actingAs($admin)->post(route('admin.withdrawals.reverse', $paid), ['reason' => 'Salah klik', 'admin_password' => 'admin123456']);
+        $reversal = Transaction::where('reversal_of_id', $paid->id)->sole();
+
+        $message = rawurldecode(Str::after($reversal->receiptData()['whatsappUrl'], 'text='));
+        $this->assertStringContainsString('*BUKTI KOREKSI PENCAIRAN*', $message);
+        $this->assertStringContainsString('Perubahan Saldo: +Rp 7.000', $message);
+        $this->getJson(route('admin.residents.history', $resident))
+            ->assertJsonFragment(['reversal_label' => 'Koreksi Pencairan', 'increases_balance' => true]);
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])
+            ->get(route('warga.profil.export'))->assertJsonFragment(['id' => $reversal->id, 'jenis' => 'koreksi_pencairan']);
+    }
+
+    public function test_a_reversed_payout_is_counted_as_one_withdrawal(): void
+    {
+        [$admin, $resident, $paid] = $this->paidWithdrawal();
+        $this->actingAs($admin)->post(route('admin.withdrawals.reverse', $paid), ['reason' => 'Salah klik', 'admin_password' => 'admin123456']);
+
+        $this->get(route('admin.dashboard'))->assertViewHas('totalWithdrawalCount', 1);
+        $this->assertSame(1, $resident->fresh()->withdrawal_count);
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])
+            ->get(route('warga.dashboard'))->assertViewHas('totalWithdrawalCount', 1);
     }
 
     /**

@@ -25,7 +25,7 @@
             </div>
             @endif
 
-            <!-- Form Cek Saldo & Form Aktivasi PIN -->
+            <!-- Form Cek Saldo -->
             <form class="balance-search-form" action="{{ route('balance.search') }}" method="POST">
                 @csrf
                 <div class="balance-field-group">
@@ -36,7 +36,7 @@
                             id="phone"
                             name="phone"
                             type="tel"
-                            value="{{ old('phone', $phone ?? '') }}"
+                            value="{{ old('phone') }}"
                             placeholder="812 3456 7890"
                             required
                         >
@@ -55,7 +55,6 @@
                             :type="showPin ? 'text' : 'password'"
                             inputmode="numeric"
                             maxlength="4"
-                            value="{{ old('pin', $pin ?? '') }}"
                             placeholder="••••"
                             required
                         >
@@ -64,29 +63,6 @@
                         </button>
                     </div>
                 </div>
-
-                @if($activationRequired ?? false)
-                <!-- Kartu Bantuan Aktivasi PIN Perdana -->
-                <div class="pin-activation-card" style="margin-top: 15px; background: #e8f5e9; border: 1px solid #c8e6c9; padding: 16px; border-radius: 12px;">
-                    <div style="font-weight: 700; color: #1b5e20; margin-bottom: 6px;">
-                        <x-icon name="shield" size="18" /> Aktivasi PIN Perdana Nasabah
-                    </div>
-                    <p style="font-size: 0.85rem; color: #2e7d32; margin-bottom: 12px;">
-                        Akun nasabah Anda baru pertama kali mengakses layanan ini. Masukkan kode undangan sekali pakai dari pengurus RT untuk mengunci PIN 4 digit ini:
-                    </p>
-                    <div class="balance-field-group">
-                        <label for="activation-token" class="balance-label">Kode Undangan dari Pengurus (Verifikasi)</label>
-                        <input
-                            id="activation-token"
-                            name="token"
-                            type="text"
-                            class="calc-input"
-                            placeholder="Kode undangan sekali pakai" autocomplete="off" maxlength="64"
-                            required
-                        >
-                    </div>
-                </div>
-                @endif
 
                 <button type="submit" class="balance-submit-button">
                     <span><x-icon name="search" size="16" /></span>
@@ -142,7 +118,7 @@
                             @endif
                         </div>
                         <div class="history-description">
-                            <strong>{{ $tx->reversal_of_id ? 'Koreksi Setoran' : ($tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : $tx->withdrawalChannelLabel()) }}</strong>
+                            <strong>{{ $tx->reversal_of_id ? $tx->reversalLabel() : ($tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : $tx->withdrawalChannelLabel()) }}</strong>
                             <span>{{ $tx->posted_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }} · Petugas: {{ $tx->officer?->full_name ?? 'Petugas RT' }}</span>
                             @if($tx->items->count() > 0)
                             <span style="font-size: 11.5px; color: #2e7d32;">
@@ -153,10 +129,10 @@
                             @endif
                         </div>
                         <div class="history-value">
-                            <strong style="color: {{ $tx->isDepositCredit() ? '#1b5e20' : '#c62828' }};">
-                                {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
+                            <strong style="color: {{ $tx->increasesBalance() ? '#1b5e20' : '#c62828' }};">
+                                {{ $tx->increasesBalance() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                             </strong>
-                            <span>{{ $tx->isDepositCredit() ? 'Kredit Masuk' : 'Debit Keluar' }}</span>
+                            <span>{{ $tx->increasesBalance() ? 'Kredit Masuk' : 'Debit Keluar' }}</span>
                         </div>
                     </div>
                     @empty
@@ -217,7 +193,7 @@
             <div class="guide-feature-card">
                 <div class="guide-feature-icon"><x-icon name="home" size="24" /></div>
                 <h3>3. Aktivasi Mandiri Perdana</h3>
-                <p>Nasabah baru yang belum memiliki PIN dapat mengaktifkannya langsung dengan kode undangan sekali pakai dari pengurus RT.</p>
+                <p>Nasabah baru yang belum memiliki PIN membuat PIN sendiri dengan membuka tautan undangan sekali pakai dari pengurus RT.</p>
             </div>
         </div>
 

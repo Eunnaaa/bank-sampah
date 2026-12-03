@@ -21,8 +21,15 @@ use Illuminate\Support\Str;
 
 class ResidentController extends Controller
 {
+    /**
+     * Saat pengurus mengatur ulang PIN warga, kunci pencairan ikut dibatalkan agar pencairan berikutnya
+     * kembali memerlukan petugas untuk memverifikasi warga dan menerbitkan kunci baru.
+     */
+    private const REVOKED_WITHDRAWAL_KEY = ['withdrawal_key_hash' => null, 'withdrawal_key_issued_at' => null];
+
     public function index(Request $request)
     {
+        $request->validate(['q' => ['nullable', 'string', 'max:255']]);
         $query = Profile::forTenant(auth()->user()->tenant_id)->where('role', 'resident')->active();
 
         if ($request->filled('q')) {
@@ -154,7 +161,7 @@ class ResidentController extends Controller
     {
         return DB::transaction(function () use ($request, $id): RedirectResponse {
             $resident = Profile::forTenant(auth()->user()->tenant_id)->where('id', $id)->where('role', 'resident')->active()->lockForUpdate()->firstOrFail();
-            $resident->update(['pin_hash' => null]);
+            $resident->forceFill(['pin_hash' => null] + self::REVOKED_WITHDRAWAL_KEY)->save();
 
             AuditLog::create([
                 'id' => Str::uuid(),
@@ -164,11 +171,11 @@ class ResidentController extends Controller
                 'action' => 'RESET_RESIDENT_PIN',
                 'target_type' => 'profile',
                 'target_id' => $resident->id,
-                'details' => "Reset PIN warga {$resident->full_name} oleh admin. Undangan aktivasi baru diterbitkan.",
+                'details' => "Reset PIN warga {$resident->full_name} oleh admin. Undangan aktivasi baru diterbitkan dan kunci pencairan dibatalkan.",
                 'ip_address' => $request->ip(),
             ]);
 
-            return back()->with('success', "PIN nasabah {$resident->full_name} di-reset. Bagikan undangan aktivasi agar warga membuat PIN baru sendiri.")
+            return back()->with('success', "PIN nasabah {$resident->full_name} di-reset dan kunci pencairannya dibatalkan. Bagikan undangan aktivasi agar warga membuat PIN baru sendiri, lalu minta petugas menerbitkan kunci baru.")
                 ->with('activation_url', route('register', ['token' => $resident->issueActivationToken()]));
         });
     }
@@ -199,7 +206,7 @@ class ResidentController extends Controller
     {
         return DB::transaction(function () use ($request, $id): RedirectResponse {
             $resident = Profile::forTenant(auth()->user()->tenant_id)->where('role', 'resident')->deactivated()->whereNull('anonymized_at')->lockForUpdate()->findOrFail($id);
-            $resident->forceFill(['deactivated_at' => null, 'pin_hash' => null])->save();
+            $resident->forceFill(['deactivated_at' => null, 'pin_hash' => null] + self::REVOKED_WITHDRAWAL_KEY)->save();
             $token = $resident->issueActivationToken();
 
             AuditLog::create([
@@ -209,11 +216,11 @@ class ResidentController extends Controller
                 'action' => 'REACTIVATE_RESIDENT',
                 'target_type' => 'profile',
                 'target_id' => $resident->id,
-                'details' => "Mengaktifkan kembali akun nasabah {$resident->full_name} ({$resident->household_code}). PIN lama dihapus dan undangan aktivasi baru diterbitkan.",
+                'details' => "Mengaktifkan kembali akun nasabah {$resident->full_name} ({$resident->household_code}). PIN lama dan kunci pencairan dihapus, undangan aktivasi baru diterbitkan.",
                 'ip_address' => $request->ip(),
             ]);
 
-            return back()->with('success', "Akun {$resident->full_name} aktif kembali. Bagikan undangan agar warga membuat PIN baru.")
+            return back()->with('success', "Akun {$resident->full_name} aktif kembali. Bagikan undangan agar warga membuat PIN baru, lalu minta petugas menerbitkan kunci pencairan baru.")
                 ->with('activation_url', route('register', ['token' => $token]));
         });
     }
@@ -304,6 +311,8 @@ class ResidentController extends Controller
             'transactions' => $transactions->map(fn (Transaction $transaction): array => $transaction->toArray() + [
                 'whatsapp_url' => $transaction->setRelation('resident', $resident)->receiptData()['whatsappUrl'] ?? '',
                 'channel_label' => $transaction->type === 'withdrawal' ? $transaction->withdrawalChannelLabel() : null,
+                'reversal_label' => $transaction->reversal_of_id ? $transaction->reversalLabel() : null,
+                'increases_balance' => $transaction->increasesBalance(),
             ]),
         ]);
     }

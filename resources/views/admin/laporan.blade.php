@@ -148,7 +148,7 @@
                             </span>
                         @else
                             <span style="background: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;">
-                                <x-icon name="withdrawal" size="12" /> {{ $tx->withdrawalChannelLabel() }}
+                                <x-icon name="withdrawal" size="12" /> {{ $tx->reversal_of_id ? strtoupper($tx->reversalLabel()) : $tx->withdrawalChannelLabel() }}
                             </span>
                         @endif
                     </td>
@@ -165,8 +165,8 @@
                             <span style="color: #64748b;">{{ $tx->notes ?? $tx->withdrawalChannelLabel() }}</span>
                         @endif
                     </td>
-                    <td style="padding: 12px 16px; text-align: right; font-weight: 700; font-size: 0.95rem; color: {{ $tx->isDepositCredit() ? '#166534' : '#991b1b' }}">
-                        {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
+                    <td style="padding: 12px 16px; text-align: right; font-weight: 700; font-size: 0.95rem; color: {{ $tx->increasesBalance() ? '#166534' : '#991b1b' }}">
+                        {{ $tx->increasesBalance() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                     </td>
                     <td style="padding: 12px 16px; color: #64748b; font-size: 0.85rem;">
                         {{ $tx->officer?->full_name ?? '-' }}
@@ -217,7 +217,7 @@
                             <strong x-text="receiptData?.date"></strong>
                         </div>
                         <div x-show="receiptData?.reversalOfId">
-                            <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
+                            <p><strong x-text="receiptData?.type === 'deposit' ? 'Setoran asal' : 'Pencairan asal'"></strong> <span x-text="receiptData?.reversalOfId"></span></p>
                             <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
                         </div>
                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">

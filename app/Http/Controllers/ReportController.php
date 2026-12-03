@@ -68,6 +68,7 @@ class ReportController extends Controller
 
     public function auditLog(Request $request)
     {
+        $request->validate(['action' => ['nullable', 'string', 'max:100'], 'q' => ['nullable', 'string', 'max:255']]);
         $query = AuditLog::forTenant(auth()->user()->tenant_id);
 
         if ($request->filled('action')) {

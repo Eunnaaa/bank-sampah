@@ -274,7 +274,7 @@ class ResidentProfileTest extends TestCase
 
         $this->actingAs($admin)->from('/admin/warga')->post("/admin/warga/{$resident->id}/aktifkan")
             ->assertRedirect('/admin/warga')
-            ->assertSessionHas('success', 'Akun Ibu Siti Aminah aktif kembali. Bagikan undangan agar warga membuat PIN baru.');
+            ->assertSessionHas('success', 'Akun Ibu Siti Aminah aktif kembali. Bagikan undangan agar warga membuat PIN baru, lalu minta petugas menerbitkan kunci pencairan baru.');
         $invitation = session('activation_url');
 
         $resident->refresh();

@@ -41,7 +41,7 @@ class PublicController extends Controller
 
     public function warga(Request $request)
     {
-        $search = $request->query('q');
+        $search = $request->validate(['q' => ['nullable', 'string', 'max:255']])['q'] ?? null;
         $query = Profile::where('role', 'resident')->active();
         $tenantId = $request->user()?->isOfficer() ? $request->user()->tenant_id : null;
         $query->when($tenantId, fn (Builder $query): Builder => $query->forTenant($tenantId))

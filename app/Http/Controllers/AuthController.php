@@ -51,15 +51,15 @@ class AuthController extends Controller
             }
         }
 
-        return view('auth.login', [
-            'activationRequired' => false,
-            'phone' => old('phone', ''),
-            'pin' => '',
-        ]);
+        return view('auth.login');
     }
 
     public function login(Request $request): View|RedirectResponse
     {
+        $request->validate([
+            'phone' => ['nullable', 'string'], 'phone_number' => ['nullable', 'string'],
+            'password' => ['nullable', 'string'], 'pin' => ['nullable', 'string'],
+        ]);
         $phoneInput = (string) $request->input('phone', $request->input('phone_number', ''));
         $cleanPhone = preg_replace('/\D/', '', $phoneInput);
         $secret = trim((string) $request->input('password', $request->input('pin', '')));
@@ -122,20 +122,6 @@ class AuthController extends Controller
                 }
 
                 return back()->with('info', self::AWAITING_APPROVAL_MESSAGE)->withInput($request->only('phone', 'phone_number'));
-            }
-
-            // Jika akun warga belum diaktivasi PIN perdana
-            if (! $user->pin_hash) {
-                if (! preg_match('/^\d{4}$/', $secret)) {
-                    return back()->with('error', 'PIN keamanan harus terdiri dari 4 digit angka.');
-                }
-
-                return view('auth.login', [
-                    'activationRequired' => true,
-                    'phone' => $user->phone_number,
-                    'pin' => $secret,
-                    'message' => 'Akun nasabah warga ditemukan. Masukkan kode undangan sekali pakai dari pengurus RT untuk mengunci PIN perdana.',
-                ]);
             }
 
             // Periksa PIN atau Password nasabah
@@ -228,19 +214,6 @@ class AuthController extends Controller
         }
 
         return redirect()->route('login')->with('success', 'Pendaftaran terkirim. Pengurus RT akan memeriksa data Anda. Setelah disetujui, masuk dengan nomor WhatsApp dan PIN yang baru Anda buat.');
-    }
-
-    public function activatePin(Request $request, ActivateResidentAction $action): RedirectResponse
-    {
-        $request->validate(['pin' => 'required|digits:4']);
-        try {
-            $resident = $action->execute((string) $request->input('token', ''), (string) $request->pin, (string) $request->input('phone', ''));
-        } catch (ValidationException $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
-        $this->loginResident($request, $resident);
-
-        return redirect()->route('warga.dashboard')->with('success', 'PIN keamanan berhasil diaktifkan.');
     }
 
     private function failedLogin(Request $request): RedirectResponse

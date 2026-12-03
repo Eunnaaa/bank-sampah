@@ -81,6 +81,21 @@ class WithdrawalLimitTest extends TestCase
         $this->get(route('warga.withdrawals.index'))->assertOk()->assertSee('Sisa batas hari ini: Rp 5.000');
     }
 
+    public function test_reversing_a_previous_days_withdrawal_does_not_raise_todays_limit(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-16 10:00:00', 'Asia/Jakarta'));
+        $this->tenant()->update(['withdrawal_daily_limit' => 20000]);
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $this->withdrawal($resident, 15000, Transaction::PAYOUT_PAID, '2026-11-15 09:00:00');
+        $this->actingAs($this->admin())->post(route('admin.withdrawals.reverse', Transaction::where('resident_id', $resident->id)->sole()), [
+            'reason' => 'Dana belum diserahkan', 'admin_password' => 'admin123456',
+        ])->assertSessionHas('success');
+        $this->residentWithKey(100000);
+
+        $this->post(route('warga.withdrawals.authorize'), $this->approvalPayload(20001))
+            ->assertSessionHasErrors(['amount' => 'Pencairan dibatasi Rp 20.000 per warga per hari. Sisa batas hari ini Rp 20.000.']);
+    }
+
     public function test_admin_hold_rejects_an_approval_that_exceeds_a_limit_set_after_it_was_issued(): void
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();

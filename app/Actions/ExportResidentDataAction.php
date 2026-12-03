@@ -46,7 +46,7 @@ class ExportResidentDataAction
             'transaksi' => $transactions->map(fn (Transaction $transaction): array => [
                 'id' => $transaction->id,
                 'jenis' => match (true) {
-                    $transaction->reversal_of_id !== null => 'koreksi_setoran',
+                    $transaction->reversal_of_id !== null => $transaction->type === 'deposit' ? 'koreksi_setoran' : 'koreksi_pencairan',
                     $transaction->type === 'deposit' => 'setoran',
                     default => 'pencairan',
                 },

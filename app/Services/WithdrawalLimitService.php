@@ -33,7 +33,8 @@ class WithdrawalLimitService
     }
 
     /**
-     * Sisa batas harian warga menurut hari WIB. Pencairan yang ditahan dan yang sudah disalurkan ikut dihitung.
+     * Sisa batas harian warga menurut hari WIB. Pencairan yang ditahan dan yang sudah disalurkan ikut dihitung,
+     * kecuali pencairan yang sudah dikoreksi.
      */
     public function remainingToday(Tenant $tenant, Profile $resident): ?int
     {
@@ -41,7 +42,7 @@ class WithdrawalLimitService
             return null;
         }
 
-        $usedToday = (int) $resident->transactions()->where('type', 'withdrawal')
+        $usedToday = (int) $resident->transactions()->where('type', 'withdrawal')->whereNull('reversal_of_id')->doesntHave('reversal')
             ->where(fn (Builder $query): Builder => $query->whereNull('payout_channel')->orWhere('payout_channel', '!=', 'sedekah'))
             ->where(fn (Builder $query): Builder => $query->whereNull('payout_status')
                 ->orWhereIn('payout_status', [Transaction::PAYOUT_PENDING, Transaction::PAYOUT_PAID]))

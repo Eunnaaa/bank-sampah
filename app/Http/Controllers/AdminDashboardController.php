@@ -52,7 +52,7 @@ class AdminDashboardController extends Controller
                 coalesce(sum(case when type = 'deposit' then total_amount else 0 end), 0) as deposit_amount,
                 coalesce(sum(case when type = 'withdrawal' then total_amount else 0 end), 0) as withdrawal_amount,
                 count(case when type = 'deposit' and reversal_of_id is null then 1 end) as deposit_count,
-                count(case when type = 'withdrawal' then 1 end) as withdrawal_count
+                count(case when type = 'withdrawal' and reversal_of_id is null then 1 end) as withdrawal_count
             ")
             ->first();
         $totalDepositAmount = (int) ($txStats->deposit_amount ?? 0);
@@ -98,7 +98,7 @@ class AdminDashboardController extends Controller
         $recentAuditLogs = AuditLog::forTenant($tenantId)->orderByDesc('created_at')->take(5)->get();
 
         // Transaksi Setoran Terkini
-        $recentTransactions = Transaction::forTenant($tenantId)->posted()->with(['resident', 'officer', 'items.category'])
+        $recentTransactions = Transaction::forTenant($tenantId)->posted()->where('type', 'deposit')->with(['resident', 'officer', 'items.category'])
             ->orderByPostedAt()
             ->take(6)
             ->get();

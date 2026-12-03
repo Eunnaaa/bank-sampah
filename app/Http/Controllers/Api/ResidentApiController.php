@@ -67,10 +67,10 @@ class ResidentApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Sesi nasabah tidak ditemukan.'], 401);
         }
 
-        $type = (string) $request->input('type');
+        $type = $request->input('type');
         $txQuery = $resident->transactions()->posted()->with(['items.category', 'officer:id,full_name']);
 
-        if (in_array($type, ['deposit', 'withdrawal'])) {
+        if (in_array($type, ['deposit', 'withdrawal'], true)) {
             $txQuery->where('type', $type);
         }
 

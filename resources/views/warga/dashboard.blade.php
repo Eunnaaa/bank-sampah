@@ -490,7 +490,7 @@
                             </div>
                             <div style="min-width: 0;">
                                 <a href="javascript:void(0)" @click="viewReceipt('{{ $tx->id }}')" style="font-weight: 700; color: #173f35; text-decoration: none; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px;" title="Klik untuk lihat struk digital">
-                                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $tx->reversal_of_id ? 'Koreksi Setoran' : ($tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : $tx->withdrawalChannelLabel()) }}</span>
+                                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $tx->reversal_of_id ? $tx->reversalLabel() : ($tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : $tx->withdrawalChannelLabel()) }}</span>
                                     <x-icon name="file-text" size="13" class="text-emerald-600" />
                                 </a>
                                 <div style="color: #64748b; font-size: 11.5px; margin-top: 1px;">
@@ -499,8 +499,8 @@
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0; padding-left: 10px;">
-                            <span style="font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 6px; display: inline-block; {{ $tx->type === 'deposit' ? 'color: #15803d; background: #ecfdf5; border: 1px solid #bbf7d0;' : 'color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca;' }}">
-                                {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
+                            <span style="font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 6px; display: inline-block; {{ $tx->increasesBalance() ? 'color: #15803d; background: #ecfdf5; border: 1px solid #bbf7d0;' : 'color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca;' }}">
+                                {{ $tx->increasesBalance() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                             </span>
                         </div>
                     </div>
@@ -534,7 +534,7 @@
                         <strong x-text="receiptData?.date" style="color: #1e293b;"></strong>
                     </div>
                     <div x-show="receiptData?.reversalOfId">
-                        <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
+                        <p><strong x-text="receiptData?.type === 'deposit' ? 'Setoran asal' : 'Pencairan asal'"></strong> <span x-text="receiptData?.reversalOfId"></span></p>
                         <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
@@ -560,8 +560,8 @@
                     </div>
 
                     <div style="border-top: 1.5px solid #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 1rem; color: #166534;">
-                        <strong x-text="receiptData?.reversalOfId ? 'Pengurangan Saldo:' : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan:'"></strong>
-                        <strong x-text="'Rp ' + Number(receiptData?.totalAmount).toLocaleString('id-ID')"></strong>
+                        <strong x-text="receiptData?.reversalOfId ? (receiptData?.type === 'deposit' ? 'Pengurangan Saldo:' : 'Pengembalian Saldo:') : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan:'"></strong>
+                        <strong x-text="'Rp ' + Math.abs(Number(receiptData?.totalAmount)).toLocaleString('id-ID')"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.9rem; color: #15803d;">
                         <span>Saldo Setelah Transaksi:</span>

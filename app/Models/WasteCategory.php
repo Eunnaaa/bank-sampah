@@ -46,4 +46,17 @@ class WasteCategory extends Model
     {
         return $this->hasMany(OfftakerSaleItem::class, 'category_id');
     }
+
+    public function stockAdjustments(): HasMany
+    {
+        return $this->hasMany(StockAdjustment::class, 'category_id');
+    }
+
+    /**
+     * Komoditas yang sudah pernah ditimbang, dijual, atau diopname tidak boleh dihapus atau diganti satuannya.
+     */
+    public function hasHistory(): bool
+    {
+        return $this->transactionItems()->exists() || $this->saleItems()->exists() || $this->stockAdjustments()->exists();
+    }
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\RecordDepositAction;
+use App\Http\Controllers\AuthController;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
@@ -103,7 +104,7 @@ class ResidentPortalTest extends TestCase
         $this->assertNull(session('resident_id'));
     }
 
-    public function test_resident_without_pin_is_prompted_for_first_time_activation(): void
+    public function test_resident_without_pin_must_use_the_invitation_link_before_logging_in(): void
     {
         $newResident = Profile::create([
             'id' => Str::uuid(),
@@ -123,9 +124,8 @@ class ResidentPortalTest extends TestCase
             'pin' => '5678',
         ]);
 
-        $response->assertStatus(200);
-        $response->assertSee('Aktivasi PIN Nasabah');
-        $response->assertSee('Kode Undangan dari Pengurus');
+        $response->assertSessionHas('error', AuthController::FAILED_LOGIN_MESSAGE);
+        $this->assertGuest();
     }
 
     public function test_resident_can_activate_pin_with_one_time_invitation(): void
@@ -144,11 +144,10 @@ class ResidentPortalTest extends TestCase
         ]);
 
         $token = $newResident->issueActivationToken();
-        $response = $this->post('/warga/aktivasi', [
+        $response = $this->post(route('register.post'), [
             'token' => $token,
-            'phone' => '081888111222',
             'pin' => '7788',
-            'house_number' => 'Blok F No. 09',
+            'pin_confirmation' => '7788',
         ]);
 
         $response->assertRedirect(route('warga.dashboard'));
@@ -156,32 +155,6 @@ class ResidentPortalTest extends TestCase
 
         $newResident->refresh();
         $this->assertTrue(Hash::check('7788', $newResident->pin_hash));
-    }
-
-    public function test_resident_cannot_activate_pin_using_only_a_house_number(): void
-    {
-        $newResident = Profile::create([
-            'id' => Str::uuid(),
-            'tenant_id' => $this->tenant->id,
-            'full_name' => 'Warga Salah Blok',
-            'phone_number' => '081999333444',
-            'rt' => '05',
-            'rw' => '08',
-            'house_number' => 'Blok G No. 10',
-            'role' => 'resident',
-            'balance' => 0,
-            'pin_hash' => null,
-        ]);
-
-        $response = $this->post('/warga/aktivasi', [
-            'phone' => '081999333444',
-            'pin' => '7788',
-            'house_number' => 'Blok Z No. 99', // salah
-        ]);
-
-        $response->assertSessionHas('error');
-        $newResident->refresh();
-        $this->assertNull($newResident->pin_hash);
     }
 
     public function test_resident_can_view_dashboard_with_accurate_balance_and_weight(): void

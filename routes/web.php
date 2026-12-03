@@ -46,8 +46,7 @@ Route::post('/daftar', [AuthController::class, 'register'])->name('register.post
 Route::get('/register', [AuthController::class, 'showRegister']);
 Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:credentials', 'throttle:registrations']);
 
-// Aktivasi & Logout Global
-Route::post('/aktivasi-pin', [AuthController::class, 'activatePin'])->name('activate-pin')->middleware('throttle:credentials');
+// Logout Global
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // ==============================================================================
@@ -57,7 +56,6 @@ Route::prefix('warga')->name('warga.')->group(function () {
     // Kompatibilitas rute login warga
     Route::get('/masuk', [ResidentAuthController::class, 'showLogin'])->name('login');
     Route::post('/masuk', [ResidentAuthController::class, 'login'])->name('login.post')->middleware('throttle:credentials');
-    Route::post('/aktivasi', [ResidentAuthController::class, 'activatePin'])->name('activate-pin')->middleware('throttle:credentials');
     Route::post('/keluar', [ResidentAuthController::class, 'logout'])->name('logout');
 
     // Area Khusus Warga Login (Resident Protected)

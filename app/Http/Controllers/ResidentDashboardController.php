@@ -105,7 +105,7 @@ class ResidentDashboardController extends Controller
                 coalesce(sum(case when type = 'deposit' then total_amount else 0 end), 0) as deposit_amount,
                 coalesce(sum(case when type = 'withdrawal' then total_amount else 0 end), 0) as withdrawal_amount,
                 count(case when type = 'deposit' and reversal_of_id is null then 1 end) as deposit_count,
-                count(case when type = 'withdrawal' then 1 end) as withdrawal_count
+                count(case when type = 'withdrawal' and reversal_of_id is null then 1 end) as withdrawal_count
             ")
             ->first();
 

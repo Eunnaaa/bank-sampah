@@ -186,7 +186,7 @@ class Profile extends Authenticatable
 
     public function getWithdrawalCountAttribute(): int
     {
-        return $this->transactions()->posted()->where('type', 'withdrawal')->count();
+        return $this->transactions()->posted()->where('type', 'withdrawal')->whereNull('reversal_of_id')->count();
     }
 
     /**

@@ -79,6 +79,19 @@ class Transaction extends Model
         return $this->type === 'deposit' && $this->reversal_of_id === null;
     }
 
+    /**
+     * Setoran dan koreksi pencairan menambah saldo warga; pencairan dan koreksi setoran menguranginya.
+     */
+    public function increasesBalance(): bool
+    {
+        return $this->reversal_of_id === null ? $this->type === 'deposit' : $this->type === 'withdrawal';
+    }
+
+    public function reversalLabel(): string
+    {
+        return $this->type === 'deposit' ? 'Koreksi Setoran' : 'Koreksi Pencairan';
+    }
+
     #[Scope]
     protected function orderByPostedAt(Builder $query, string $direction = 'desc'): Builder
     {

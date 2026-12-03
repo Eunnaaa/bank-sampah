@@ -20,6 +20,20 @@ class ResidentPinOnboardingTest extends TestCase
         $this->assertNotNull($resident->activation_token_hash);
     }
 
+    public function test_pin_reset_and_reactivation_by_an_admin_revoke_the_withdrawal_key(): void
+    {
+        $resetResident = Profile::where('role', 'resident')->firstOrFail();
+        $deactivatedResident = Profile::factory()->deactivated()->create(['tenant_id' => $resetResident->tenant_id]);
+        $this->issueWithdrawalKey($resetResident);
+        $this->issueWithdrawalKey($deactivatedResident);
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail());
+
+        $this->post(route('admin.residents.reset-pin', $resetResident))->assertSessionHas('success');
+        $this->post(route('admin.residents.reactivate', $deactivatedResident))->assertSessionHas('success');
+
+        $this->assertSame([null, null], [$resetResident->fresh()->withdrawal_key_hash, $deactivatedResident->fresh()->withdrawal_key_hash]);
+    }
+
     public function test_pin_reset_always_issues_an_invitation_instead_of_a_chosen_pin(): void
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\RecordDepositAction;
 use App\Actions\RecordWithdrawalAction;
+use App\Http\Controllers\BalanceController;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
@@ -144,21 +145,19 @@ class BankSampahTest extends TestCase
             'pin_hash' => null,
         ]);
 
-        // Langkah 1: Coba cek saldo -> sistem minta verifikasi nomor rumah
-        $resp = $this->post('/cek-saldo', [
-            'phone' => $phone,
-            'pin' => '4321',
-        ]);
-        $resp->assertStatus(200);
-        $resp->assertSee('Aktivasi PIN Perdana Nasabah');
+        // Langkah 1: Akun yang belum aktivasi tidak dapat dibedakan dari nomor yang tidak terdaftar
+        $this->post('/cek-saldo', ['phone' => $phone, 'pin' => '4321'])
+            ->assertSessionHas('error', BalanceController::FAILED_SEARCH_MESSAGE);
 
+        // Aktivasi hanya dengan tautan undangan pengurus.
         $token = $resident->issueActivationToken();
+        $this->post(route('register.post'), ['token' => $token, 'pin' => '4321', 'pin_confirmation' => '4321'])
+            ->assertRedirect(route('warga.dashboard'));
+        $this->post('/logout');
 
-        // Aktivasi hanya dengan undangan pengurus.
         $respActivate = $this->post('/cek-saldo', [
             'phone' => $phone,
             'pin' => '4321',
-            'token' => $token,
         ]);
         $respActivate->assertStatus(200);
         $respActivate->assertSee('Saldo Tabungan Tersedia');

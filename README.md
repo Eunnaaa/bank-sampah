@@ -8,7 +8,7 @@ Gunakan PHP 8.5 dengan ekstensi PDO PostgreSQL, Composer, dan PostgreSQL.
 
 1. Salin `.env.example` ke `.env`. Buat basis data PostgreSQL lokal, lalu isi konfigurasi `DB_*` di `.env`. Atur `APP_PUBLIC_TENANT_CODE` untuk memilih unit yang tampil di beranda.
 2. Jalankan `composer setup` untuk memasang dependensi, menyiapkan kunci aplikasi, dan menjalankan migrasi. Setup ulang menggunakan kunci aplikasi yang sudah ada.
-3. Jalankan `php artisan bank-sampah:init` secara interaktif untuk menyiapkan akun pengurus pertama. Untuk uji coba terpisah, `php artisan db:seed` menyediakan data demo di lingkungan lokal atau testing.
+3. Jalankan `php artisan bank-sampah:init` secara interaktif untuk menyiapkan akun pengurus pertama. Untuk uji coba terpisah, `php artisan db:seed` menyediakan data demo di lingkungan lokal atau testing. Sebagai alternatif migrasi, `database/bank_sampah.sql` berisi struktur basis data beserta data demo yang dapat diimpor ke basis data kosong dengan `psql -d bank_sampah -f database/bank_sampah.sql`.
 4. Jalankan `composer dev`, lalu masuk sebagai pengurus untuk mengatur katalog dan jadwal. Pengurus dapat menambahkan petugas dan mengirimkan tautan aktivasi kepada warga.
 
 ## Verifikasi
@@ -33,7 +33,7 @@ Jika pengurus lupa kata sandi atau tidak bisa masuk, operator menjalankan `php a
 
 ## Otorisasi pencairan
 
-Petugas memverifikasi identitas warga secara langsung, lalu menerbitkan kunci pencairan dari menu Warga di panel dengan tombol *Terbitkan Kunci* (atau *Ganti Kunci* untuk kunci yang hilang). Hanya akun petugas yang dapat menerbitkan kunci. Pengurus bisa mengatur ulang PIN warga, jadi pemisahan ini memastikan pencairan selalu melibatkan dua orang. Kunci ditampilkan sekali dan harus diserahkan langsung kepada warga. PIN dan kunci pencairan sama-sama diperlukan untuk membuat kode persetujuan.
+Petugas memverifikasi identitas warga secara langsung, lalu menerbitkan kunci pencairan dari menu Warga di panel dengan tombol *Terbitkan Kunci* (atau *Ganti Kunci* untuk kunci yang hilang). Hanya akun petugas yang dapat menerbitkan kunci. Pengurus bisa mengatur ulang PIN warga, jadi setiap reset PIN atau aktivasi ulang akun oleh pengurus otomatis membatalkan kunci pencairan warga tersebut. Warga harus kembali ke petugas untuk mendapat kunci baru. Pemisahan ini hanya berlaku jika akun petugas dipegang orang lain. Pengurus juga dapat membuat akun petugas, dan setiap pembuatan akun petugas, penerbitan kunci, serta reset PIN tercatat di log audit, jadi periksa log tersebut secara berkala. Kunci ditampilkan sekali dan harus diserahkan langsung kepada warga. PIN dan kunci pencairan sama-sama diperlukan untuk membuat kode persetujuan.
 
 Untuk RT yang belum memiliki petugas, operator dengan akses terminal dapat menjalankan `php artisan bank-sampah:issue-withdrawal-key UUID_WARGA`.
 

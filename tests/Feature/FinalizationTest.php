@@ -99,8 +99,7 @@ class FinalizationTest extends TestCase
         $this->assertSame(1, AuditLog::where('action', 'RESIDENT_PIN_ACTIVATED')->count());
     }
 
-    #[TestWith(['/aktivasi-pin'])]
-    #[TestWith(['/warga/aktivasi'])]
+    #[TestWith(['/login'])]
     #[TestWith(['/cek-saldo'])]
     public function test_public_address_is_never_sufficient_to_activate_an_account(string $path): void
     {
@@ -113,18 +112,6 @@ class FinalizationTest extends TestCase
         $this->assertNull($resident->fresh()->pin_hash);
         $this->assertGuest();
         $this->assertDatabaseCount('audit_logs', 0);
-    }
-
-    public function test_activation_token_is_bound_to_the_invited_phone(): void
-    {
-        $resident = Profile::where('role', 'resident')->firstOrFail();
-        $resident->update(['pin_hash' => null]);
-        $token = $resident->issueActivationToken();
-
-        $this->post('/aktivasi-pin', ['phone' => '081000000000', 'token' => $token, 'pin' => '4567'])
-            ->assertSessionHas('error');
-        $this->assertNull($resident->fresh()->pin_hash);
-        $this->assertNotNull($resident->fresh()->activation_token_hash);
     }
 
     public function test_admin_can_issue_an_invitation_but_other_tenants_and_officers_cannot(): void

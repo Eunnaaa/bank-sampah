@@ -114,7 +114,7 @@
                             </span>
                         @else
                             <span class="badge-tx withdrawal">
-                                <x-icon name="withdrawal" size="12" /> {{ $tx->withdrawalChannelLabel() }}
+                                <x-icon name="withdrawal" size="12" /> {{ $tx->reversal_of_id ? $tx->reversalLabel() : $tx->withdrawalChannelLabel() }}
                             </span>
                         @endif
                     </td>
@@ -127,8 +127,8 @@
                             <span style="color: #64748b;">{{ $tx->notes ?? $tx->withdrawalChannelLabel() }}</span>
                         @endif
                     </td>
-                    <td style="text-align: right; font-weight: 700; font-size: 14px; color: {{ $tx->isDepositCredit() ? '#166534' : '#991b1b' }};">
-                        {{ $tx->isDepositCredit() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
+                    <td style="text-align: right; font-weight: 700; font-size: 14px; color: {{ $tx->increasesBalance() ? '#166534' : '#991b1b' }};">
+                        {{ $tx->increasesBalance() ? '+' : '-' }}Rp {{ number_format(abs($tx->total_amount), 0, ',', '.') }}
                     </td>
                     <td style="color: #64748b; font-size: 13px;">
                         {{ $tx->officer?->full_name ?? 'Petugas RT' }}
@@ -169,7 +169,7 @@
                 <div style="background: #f8faf8; border: 1px solid #e2e8f0; padding: 16px; border-radius: 10px; font-size: 13.5px; line-height: 1.6;">
                     <div style="text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 12px;">
                         <strong style="font-size: 15px; color: #173f35;">SI-BANK SAMPAH RT {{ $resident->rt }} / RW {{ $resident->rw }}</strong><br>
-                        <small style="color: #64748b;" x-text="receiptData?.reversalOfId ? 'BUKTI KOREKSI SETORAN' : receiptData?.type === 'deposit' ? 'BUKTI PENIMBANGAN & SETORAN' : receiptData?.channelLabel"></small>
+                        <small style="color: #64748b;" x-text="receiptData?.reversalOfId ? (receiptData?.type === 'deposit' ? 'BUKTI KOREKSI SETORAN' : 'BUKTI KOREKSI PENCAIRAN') : receiptData?.type === 'deposit' ? 'BUKTI PENIMBANGAN & SETORAN' : receiptData?.channelLabel"></small>
                     </div>
 
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
@@ -177,7 +177,7 @@
                         <strong x-text="receiptData?.date"></strong>
                     </div>
                     <div x-show="receiptData?.reversalOfId">
-                        <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
+                        <p><strong x-text="receiptData?.type === 'deposit' ? 'Setoran asal' : 'Pencairan asal'"></strong> <span x-text="receiptData?.reversalOfId"></span></p>
                         <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
@@ -207,8 +207,8 @@
                         <strong x-text="receiptData?.newBalance == null ? 'Tidak tersedia untuk transaksi lama' : 'Rp ' + Number(receiptData.newBalance).toLocaleString('id-ID')"></strong>
                     </div>
                     <div style="border-top: 1px solid #173f35; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 15px; color: #173f35;">
-                        <strong x-text="receiptData?.reversalOfId ? 'Pengurangan Saldo:' : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Penarikan:'"></strong>
-                        <strong x-text="'Rp ' + Number(receiptData?.totalAmount || 0).toLocaleString('id-ID')"></strong>
+                        <strong x-text="receiptData?.reversalOfId ? (receiptData?.type === 'deposit' ? 'Pengurangan Saldo:' : 'Pengembalian Saldo:') : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Penarikan:'"></strong>
+                        <strong x-text="'Rp ' + Math.abs(Number(receiptData?.totalAmount || 0)).toLocaleString('id-ID')"></strong>
                     </div>
                 </div>
             </div>

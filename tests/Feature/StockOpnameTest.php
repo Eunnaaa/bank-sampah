@@ -73,6 +73,35 @@ class StockOpnameTest extends TestCase
         $this->assertFalse($deposit->reversal()->exists());
     }
 
+    public function test_category_with_only_stock_count_history_is_disabled_instead_of_deleted(): void
+    {
+        $category = $this->categoryWithOnlySurplus();
+
+        $this->delete(route('admin.categories.destroy', $category))->assertSessionHas('success');
+
+        $this->assertFalse($category->fresh()->is_active);
+    }
+
+    public function test_unit_of_a_category_with_stock_count_history_cannot_change(): void
+    {
+        $category = $this->categoryWithOnlySurplus();
+
+        $this->put(route('admin.categories.update', $category), ['name' => $category->name, 'unit' => 'liter', 'price_per_unit' => $category->price_per_unit])
+            ->assertSessionHasErrors('unit');
+
+        $this->assertSame('kg', $category->fresh()->unit);
+    }
+
+    private function categoryWithOnlySurplus(): WasteCategory
+    {
+        $category = WasteCategory::factory()->create(['tenant_id' => $this->admin()->tenant_id, 'unit' => 'kg']);
+        $this->actingAs($this->admin())->post(route('admin.stock-adjustments.store'), [
+            'category_id' => $category->id, 'counted_weight' => '5', 'reason' => 'Ditemukan stok lama',
+        ])->assertSessionHas('success');
+
+        return $category;
+    }
+
     private function admin(): Profile
     {
         return Profile::where('role', 'admin')->firstOrFail();

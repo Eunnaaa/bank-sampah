@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\ActivateResidentAction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -17,11 +16,6 @@ class ResidentAuthController extends Controller
     public function login(Request $request): View|RedirectResponse
     {
         return app(AuthController::class)->login($request);
-    }
-
-    public function activatePin(Request $request, ActivateResidentAction $action): RedirectResponse
-    {
-        return app(AuthController::class)->activatePin($request, $action);
     }
 
     public function logout(Request $request): RedirectResponse

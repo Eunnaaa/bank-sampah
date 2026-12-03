@@ -94,57 +94,6 @@
     <!-- Bagian Kanan: Formulir Masuk (Sign In) Bersih & Ringkas -->
     <section class="auth-split-form">
         <div class="auth-split-form-inner">
-            @if($activationRequired ?? false)
-            <!-- Form Aktivasi PIN Perdana Warga -->
-            <form class="auth-clean-card" action="{{ route('activate-pin') }}" method="POST">
-                @csrf
-                <div class="auth-clean-header">
-                    <span class="auth-clean-tag">
-                        <x-icon name="shield" size="13" />
-                        <span>Aktivasi Nasabah</span>
-                    </span>
-                    <h1 class="auth-clean-title">Aktivasi PIN Nasabah</h1>
-                    <p class="auth-clean-desc">Gunakan kode undangan dari pengurus untuk mengaktifkan akun Anda.</p>
-                </div>
-
-                @if(session('error'))
-                <div class="alert alert-danger" style="margin: 0; width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; color: #991b1b; font-size: 13px;">
-                    <x-icon name="alert-triangle" size="16" />
-                    <span>{{ session('error') }}</span>
-                </div>
-                @endif
-
-                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5; color: #166534;">
-                    <div><strong>WhatsApp:</strong> {{ $phone ?? '' }}</div>
-                </div>
-
-                <input type="hidden" name="phone" value="{{ $phone ?? '' }}">
-                <input type="hidden" name="pin" value="{{ $pin ?? '' }}">
-
-                <div class="auth-field-group">
-                    <div class="auth-field">
-                        <label for="activation-token">Kode Undangan dari Pengurus</label>
-                        <input
-                            id="activation-token"
-                            name="token"
-                            type="text"
-                            placeholder="Kode undangan sekali pakai" autocomplete="off"
-                            required
-                            autofocus
-                        >
-                    </div>
-                </div>
-
-                <button class="auth-submit-btn" type="submit">
-                    <x-icon name="shield" size="16" />
-                    <span>Aktivasi &amp; Masuk</span>
-                </button>
-
-                <div class="auth-switch-link">
-                    <a href="{{ route('login') }}">Batal</a>
-                </div>
-            </form>
-            @else
             <!-- Form Login Terpadu (Warga, Petugas, dan Pengurus RT) -->
             <form class="auth-clean-card" action="{{ route('login.post') }}" method="POST">
                 @csrf
@@ -234,7 +183,6 @@
                     </a>
                 </div>
             </form>
-            @endif
         </div>
     </section>
 </main>

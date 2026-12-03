@@ -146,16 +146,14 @@ class PinLockoutTest extends TestCase
             ->assertSessionHas('error', self::BALANCE_REFUSAL);
     }
 
-    public function test_activation_prompt_does_not_show_the_resident_name_to_a_guest(): void
+    public function test_login_for_an_unactivated_account_gets_the_generic_refusal(): void
     {
         $admin = Profile::where('role', 'admin')->firstOrFail();
         Profile::create(['tenant_id' => $admin->tenant_id, 'full_name' => 'Ibu Rahasia Sekali', 'phone_number' => '081377776666',
             'rt' => '05', 'rw' => '08', 'house_number' => 'Blok Z No. 9', 'role' => 'resident', 'balance' => 0]);
 
         $this->post('/login', ['phone' => '081377776666', 'pin' => '0000'])
-            ->assertOk()
-            ->assertSee('Kode Undangan dari Pengurus')
-            ->assertDontSee('Ibu Rahasia Sekali');
+            ->assertSessionHas('error', self::LOGIN_REFUSAL);
     }
 
     private function enterWrongPins(int $times): void

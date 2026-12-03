@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\ActivateResidentAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Services\PinLockout;
@@ -10,7 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 
 class BalanceController extends Controller
 {
@@ -18,14 +16,15 @@ class BalanceController extends Controller
 
     public function index()
     {
-        return view('cek-saldo', ['result' => null, 'activationRequired' => false]);
+        return view('cek-saldo', ['result' => null]);
     }
 
-    public function search(Request $request, ActivateResidentAction $action, PinLockout $pinLockout)
+    public function search(Request $request, PinLockout $pinLockout)
     {
-        $phoneInput = $request->input('phone', '');
+        $request->validate(['phone' => ['nullable', 'string'], 'pin' => ['nullable', 'string']]);
+        $phoneInput = (string) $request->input('phone', '');
         $cleanPhone = preg_replace('/\D/', '', $phoneInput);
-        $pin = trim($request->input('pin', ''));
+        $pin = trim((string) $request->input('pin', ''));
 
         if (strlen($cleanPhone) < 8) {
             return back()->with('error', 'Masukkan nomor WhatsApp yang terdaftar.')->withInput($request->only('phone'));
@@ -46,20 +45,7 @@ class BalanceController extends Controller
             return back()->with('error', self::FAILED_SEARCH_MESSAGE)->withInput($request->only('phone'));
         }
 
-        if (! $resident->pin_hash) {
-            if (! $request->filled('token')) {
-                return view('cek-saldo', [
-                    'result' => null, 'activationRequired' => true,
-                    'phone' => $cleanPhone, 'pin' => $pin,
-                    'message' => 'Masukkan kode undangan dari pengurus RT untuk aktivasi PIN.',
-                ]);
-            }
-            try {
-                $resident = $action->execute((string) $request->token, $pin, $phoneInput);
-            } catch (ValidationException $exception) {
-                return back()->with('error', $exception->getMessage());
-            }
-        } elseif (! $pinLockout->verify($resident, $pin)) {
+        if (! $pinLockout->verify($resident, $pin)) {
             return back()->with('error', self::FAILED_SEARCH_MESSAGE)->withInput($request->only('phone'));
         }
 
@@ -73,7 +59,6 @@ class BalanceController extends Controller
         return view('cek-saldo', [
             'result' => $resident,
             'transactions' => $transactions,
-            'activationRequired' => false,
         ]);
     }
 

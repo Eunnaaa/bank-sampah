@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BalanceController;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Tenant;
@@ -14,28 +16,6 @@ use Tests\TestCase;
 
 class SecurityRegressionTest extends TestCase
 {
-    #[TestWith(['/aktivasi-pin'])]
-    #[TestWith(['/warga/aktivasi'])]
-    public function test_activation_cannot_overwrite_an_active_pin(string $path): void
-    {
-        $resident = Profile::where('role', 'resident')->firstOrFail();
-        $originalHash = $resident->pin_hash;
-
-        $this->post($path, [
-            'phone' => $resident->phone_number,
-            'pin' => '9876',
-            'house_number' => $resident->house_number,
-        ])->assertSessionHas('error');
-
-        $this->assertSame($originalHash, $resident->fresh()->pin_hash);
-        $this->assertGuest();
-        $this->assertDatabaseCount('audit_logs', 0);
-    }
-
-    #[TestWith(['/aktivasi-pin', '1'])]
-    #[TestWith(['/aktivasi-pin', '!!!'])]
-    #[TestWith(['/warga/aktivasi', '1'])]
-    #[TestWith(['/warga/aktivasi', '!!!'])]
     #[TestWith(['/cek-saldo', '1'])]
     #[TestWith(['/cek-saldo', '!!!'])]
     public function test_activation_rejects_partial_or_empty_normalized_addresses(string $path, string $houseNumber): void
@@ -54,6 +34,51 @@ class SecurityRegressionTest extends TestCase
         $this->assertDatabaseCount('audit_logs', 0);
     }
 
+    #[TestWith(['/login', AuthController::FAILED_LOGIN_MESSAGE])]
+    #[TestWith(['/cek-saldo', BalanceController::FAILED_SEARCH_MESSAGE])]
+    public function test_account_without_a_pin_looks_the_same_as_an_unregistered_number(string $path, string $refusal): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $resident->update(['pin_hash' => null]);
+        $resident->issueActivationToken();
+
+        $this->post($path, ['phone' => $resident->phone_number, 'pin' => '4567'])->assertSessionHas('error', $refusal);
+        $this->post($path, ['phone' => '081200000099', 'pin' => '4567'])->assertSessionHas('error', $refusal);
+
+        $this->assertNull($resident->fresh()->pin_hash);
+        $this->assertGuest();
+    }
+
+    #[TestWith(['POST', '/login', ['phone' => ['081999888777'], 'pin' => '1234']])]
+    #[TestWith(['POST', '/login', ['phone' => '081999888777', 'password' => ['1234']]])]
+    #[TestWith(['POST', '/cek-saldo', ['phone' => ['081999888777'], 'pin' => '1234']])]
+    #[TestWith(['POST', '/cek-saldo', ['phone' => '081999888777', 'pin' => ['1234']]])]
+    #[TestWith(['POST', '/cek-saldo/ubah-pin', ['resident_id' => ['x'], 'current_pin' => '1234', 'new_pin' => '5678']])]
+    #[TestWith(['GET', '/warga', ['q' => ['x']]])]
+    public function test_public_endpoints_reject_array_input_without_a_server_error(string $method, string $uri, array $input): void
+    {
+        $this->call($method, $uri, $input)->assertRedirect()->assertSessionHasErrors();
+
+        $this->assertGuest();
+    }
+
+    #[TestWith(['admin.residents.index', ['q' => ['x']]])]
+    #[TestWith(['admin.audit-log.index', ['q' => ['x']]])]
+    #[TestWith(['admin.audit-log.index', ['action' => ['x']]])]
+    public function test_staff_searches_reject_array_input_without_a_server_error(string $route, array $query): void
+    {
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
+            ->get(route($route, $query))->assertRedirect()->assertSessionHasErrors();
+    }
+
+    public function test_resident_history_api_ignores_an_array_type_filter(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])
+            ->getJson(route('api.warga.transactions', ['type' => ['deposit']]))->assertOk();
+    }
+
     public function test_login_limit_is_shared_across_aliases_and_phone_formats(): void
     {
         foreach (['/login', '/masuk', '/petugas', '/warga/masuk', '/login'] as $path) {
@@ -66,8 +91,6 @@ class SecurityRegressionTest extends TestCase
         $this->assertGuest();
     }
 
-    #[TestWith(['/aktivasi-pin'])]
-    #[TestWith(['/warga/aktivasi'])]
     #[TestWith(['/cek-saldo'])]
     public function test_pin_endpoints_limit_attempts(string $path): void
     {
@@ -102,10 +125,8 @@ class SecurityRegressionTest extends TestCase
         $resident->update(['pin_hash' => null]);
 
         $token = $resident->issueActivationToken();
-        $this->post('/aktivasi-pin', [
-            'phone' => $resident->phone_number, 'pin' => '9876',
-            'token' => $token,
-        ])->assertRedirect(route('warga.dashboard'));
+        $this->post(route('register.post'), ['token' => $token, 'pin' => '9876', 'pin_confirmation' => '9876'])
+            ->assertRedirect(route('warga.dashboard'));
 
         $this->assertTrue(Hash::check('9876', $resident->fresh()->pin_hash));
         $this->assertAuthenticatedAs($resident);

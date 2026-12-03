@@ -64,12 +64,15 @@ class DisbursementService
         $type = (string) ($receipt['type'] ?? 'withdrawal');
 
         if (isset($receipt['reversalOfId'])) {
-            return "*BUKTI KOREKSI SETORAN*\n"
+            $subject = $type === 'deposit' ? 'Setoran' : 'Pencairan';
+            $balanceChange = (int) ($receipt['totalAmount'] ?? 0) * ($type === 'deposit' ? 1 : -1);
+
+            return '*BUKTI KOREKSI '.strtoupper($subject)."*\n"
                 ."No. Koreksi: #{$id}\n"
-                ."Setoran Asal: {$receipt['reversalOfId']}\n"
+                ."{$subject} Asal: {$receipt['reversalOfId']}\n"
                 ."Nasabah: {$name}\n"
                 .'Alasan: '.($receipt['notes'] ?? '-')."\n"
-                ."Perubahan Saldo: Rp {$amount}\n"
+                .'Perubahan Saldo: '.($balanceChange < 0 ? '-' : '+').'Rp '.number_format(abs($balanceChange), 0, ',', '.')."\n"
                 ."Saldo Setelah Koreksi: Rp {$newBalance}\n"
                 ."Waktu: {$date} WIB\n"
                 ."Pengurus: {$officer}";

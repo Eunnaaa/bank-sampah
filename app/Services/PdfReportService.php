@@ -187,7 +187,7 @@ class PdfReportService
                 $itemsDesc = (string) ($tx->notes ?? '-');
             }
 
-            $formattedNominal = ($isDeposit ? '+' : '-').number_format($amount, 0, ',', '.');
+            $formattedNominal = ($tx->increasesBalance() ? '+' : '-').number_format($amount, 0, ',', '.');
             $officerName = $tx->officer?->full_name ?? '-';
 
             $tableRows[] = [

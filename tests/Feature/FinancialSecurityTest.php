@@ -61,7 +61,7 @@ class FinancialSecurityTest extends TestCase
         $this->actingAs(Profile::where('role', 'admin')->firstOrFail())
             ->post('/admin/warga/'.$resident->id.'/reset-pin')->assertSessionHas('success');
         $token = Str::after(session('activation_url'), 'token=');
-        $this->assertSame($resident->withdrawal_key_hash, $resident->fresh()->withdrawal_key_hash);
+        $this->assertNull($resident->fresh()->withdrawal_key_hash);
         Auth::forgetGuards();
 
         $this->withSession($oldSession)->getJson('/api/warga/ringkasan')->assertUnauthorized();

@@ -503,7 +503,7 @@
                         <template x-for="tx in historyData?.transactions" :key="tx.id">
                             <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #fafafa; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.85rem;">
                                 <div>
-                                    <div style="font-weight: 700;" :style="tx.type === 'deposit' && !tx.reversal_of_id ? 'color: #166534' : 'color: #991b1b'" x-text="tx.reversal_of_id ? 'Koreksi Setoran' : (tx.type === 'deposit' ? 'Setoran Sampah' : tx.channel_label)"></div>
+                                    <div style="font-weight: 700;" :style="tx.increases_balance ? 'color: #166534' : 'color: #991b1b'" x-text="tx.reversal_label || (tx.type === 'deposit' ? 'Setoran Sampah' : tx.channel_label)"></div>
                                     <div style="color: #64748b; font-size: 0.75rem;" x-text="new Date(tx.payout_paid_at || tx.created_at).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' · ' + (tx.notes || '-')"></div>
                                     <template x-if="tx.items && tx.items.length > 0">
                                         <div style="color: #15803d; font-size: 0.75rem; margin-top: 3px;">
@@ -514,7 +514,7 @@
                                     </template>
                                 </div>
                                 <div style="text-align: right;">
-                                    <div style="font-weight: 700; font-size: 0.95rem;" :style="tx.type === 'deposit' && !tx.reversal_of_id ? 'color: #166534' : 'color: #991b1b'" x-text="(tx.type === 'deposit' && !tx.reversal_of_id ? '+Rp ' : '-Rp ') + Math.abs(Number(tx.total_amount)).toLocaleString('id-ID')"></div>
+                                    <div style="font-weight: 700; font-size: 0.95rem;" :style="tx.increases_balance ? 'color: #166534' : 'color: #991b1b'" x-text="(tx.increases_balance ? '+Rp ' : '-Rp ') + Math.abs(Number(tx.total_amount)).toLocaleString('id-ID')"></div>
                                     <div style="font-size: 0.75rem; color: #64748b;" x-text="tx.officer ? `Oleh: ${tx.officer.full_name}` : ''"></div>
                                     <div style="margin-top: 4px;">
                                         <a x-show="tx.whatsapp_url" :href="tx.whatsapp_url" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; background: #25D366; color: white; font-size: 11px; font-weight: 700; text-decoration: none;">
