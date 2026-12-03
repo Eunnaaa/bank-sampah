@@ -21,7 +21,7 @@ class RoleDataAccessTest extends TestCase
             ->assertSee($neighbour->full_name);
     }
 
-    public function test_only_admins_see_ip_addresses_in_the_audit_log(): void
+    public function test_only_admins_can_open_the_audit_log_and_see_ip_addresses(): void
     {
         $officer = Profile::where('role', 'officer')->firstOrFail();
         AuditLog::create([
@@ -33,10 +33,11 @@ class RoleDataAccessTest extends TestCase
             'action' => 'ISSUE_WITHDRAWAL_KEY', 'target_type' => 'profile', 'target_id' => $officer->id,
         ]);
 
-        $this->actingAs($officer)->get(route('admin.audit-log.index'))->assertOk()
-            ->assertDontSee('203.0.113.7')->assertDontSee('Alamat IP');
+        $this->actingAs($officer)->get(route('admin.audit-log.index'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee(route('admin.audit-log.index'))->assertDontSee('203.0.113.7');
         $this->actingAs(Profile::where('role', 'admin')->firstOrFail())->get(route('admin.audit-log.index'))->assertOk()
             ->assertSee('203.0.113.7')->assertDontSee('127.0.0.1');
+        $this->get(route('admin.dashboard'))->assertOk()->assertSee(route('admin.audit-log.index'));
     }
 
     #[TestWith(['admin.reports.export-csv'])]

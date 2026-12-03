@@ -73,11 +73,6 @@
                     <span>Pencairan</span>
                     @if(request()->routeIs('warga.withdrawals.*'))<i></i>@endif
                 </a>
-                <a href="{{ route('warga.katalog') }}" class="{{ request()->routeIs('warga.katalog') ? 'active' : '' }}">
-                    <span><x-icon name="tag" size="18" /></span>
-                    <span>Katalog Harga</span>
-                    @if(request()->routeIs('warga.katalog'))<i></i>@endif
-                </a>
                 <a href="{{ route('warga.profil') }}" class="{{ request()->routeIs('warga.profil') ? 'active' : '' }}">
                     <span><x-icon name="credit-card" size="18" /></span>
                     <span>Kartu QR &amp; Profil</span>
@@ -188,11 +183,6 @@
             <x-icon name="dollar-sign" size="18" />
             <span class="nav-label-desktop">Pencairan</span>
             <span class="nav-label-mobile">Cairkan</span>
-        </a>
-        <a href="{{ route('warga.katalog') }}" class="{{ request()->routeIs('warga.katalog') ? 'active' : '' }}">
-            <x-icon name="tag" size="18" />
-            <span class="nav-label-desktop">Katalog Harga</span>
-            <span class="nav-label-mobile">Katalog</span>
         </a>
         <a href="{{ route('warga.profil') }}" class="{{ request()->routeIs('warga.profil') ? 'active' : '' }}">
             <x-icon name="credit-card" size="18" />

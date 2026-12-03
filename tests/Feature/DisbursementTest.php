@@ -75,7 +75,8 @@ class DisbursementTest extends TestCase
 
         $officer = Profile::where('role', 'officer')->firstOrFail();
         $this->actingAs($officer)->get('/admin/warga')->assertOk()->assertDontSee('603987210432');
-        $this->get('/admin/audit-log')->assertOk()->assertDontSee('603987210432');
+        $this->actingAs($admin)->get('/admin/audit-log')->assertOk()->assertDontSee('603987210432');
+        $this->actingAs($officer);
         $this->post($resolveUrl, ['status' => 'paid'])->assertForbidden();
 
         $this->actingAs($admin)->from(route('admin.withdrawals.index'))->post($resolveUrl, ['status' => 'paid'])
@@ -168,7 +169,7 @@ class DisbursementTest extends TestCase
             'details' => 'Pencairan saldo [Transfer BCA (603987210432) a.n Warga] Rp 5.000 (Sisa saldo: Rp 10.000)',
         ]);
 
-        $this->actingAs($officer)->get('/admin/audit-log')
+        $this->actingAs(Profile::where('role', 'admin')->firstOrFail())->get('/admin/audit-log')
             ->assertOk()->assertSee('Pencairan saldo Rp 5.000')->assertDontSee('603987210432');
         $this->get('/admin/audit-log?q=603987210432')->assertOk()->assertDontSee('Pengurus uji');
     }

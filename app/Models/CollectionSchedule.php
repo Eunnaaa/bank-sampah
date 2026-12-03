@@ -18,7 +18,21 @@ class CollectionSchedule extends Model
     /** @use HasFactory<CollectionScheduleFactory> */
     use HasFactory, HasUuids;
 
-    protected $fillable = ['tenant_id', 'created_by', 'title', 'collection_date', 'start_time', 'end_time', 'location', 'notes'];
+    public const STATUS_SCHEDULED = 'scheduled';
+
+    public const STATUS_DONE = 'done';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
+    public const STATUSES = [
+        self::STATUS_SCHEDULED => 'Terjadwal',
+        self::STATUS_DONE => 'Selesai',
+        self::STATUS_CANCELLED => 'Dibatalkan',
+    ];
+
+    protected $fillable = ['tenant_id', 'created_by', 'title', 'collection_date', 'start_time', 'end_time', 'location', 'notes', 'status'];
+
+    protected $attributes = ['status' => self::STATUS_SCHEDULED];
 
     protected $casts = [
         'collection_date' => 'date',
@@ -33,8 +47,14 @@ class CollectionSchedule extends Model
     #[Scope]
     protected function upcoming(Builder $query): Builder
     {
-        return $query->whereDate('collection_date', '>=', now(config('app.business_timezone'))->toDateString())
+        return $query->where('status', self::STATUS_SCHEDULED)
+            ->whereDate('collection_date', '>=', now(config('app.business_timezone'))->toDateString())
             ->orderBy('collection_date')->orderBy('start_time');
+    }
+
+    public function statusLabel(): string
+    {
+        return self::STATUSES[$this->status] ?? self::STATUSES[self::STATUS_SCHEDULED];
     }
 
     public function timeRange(): string

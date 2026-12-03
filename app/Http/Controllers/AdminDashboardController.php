@@ -95,7 +95,9 @@ class AdminDashboardController extends Controller
         $officersCount = Profile::forTenant($tenantId)->where('role', 'officer')->active()->count();
 
         // Log Audit Terkini (5 Aksi Terakhir)
-        $recentAuditLogs = AuditLog::forTenant($tenantId)->orderByDesc('created_at')->take(5)->get();
+        $recentAuditLogs = $request->user()->can('admin-only')
+            ? AuditLog::forTenant($tenantId)->orderByDesc('created_at')->take(5)->get()
+            : collect();
 
         // Transaksi Setoran Terkini
         $recentTransactions = Transaction::forTenant($tenantId)->posted()->where('type', 'deposit')->with(['resident', 'officer', 'items.category'])

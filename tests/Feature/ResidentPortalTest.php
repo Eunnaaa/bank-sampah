@@ -67,9 +67,6 @@ class ResidentPortalTest extends TestCase
         $riwayatResponse = $this->get('/warga/riwayat');
         $riwayatResponse->assertRedirect(route('warga.login'));
 
-        $katalogResponse = $this->get('/warga/katalog');
-        $katalogResponse->assertRedirect(route('warga.login'));
-
         $profilResponse = $this->get('/warga/profil');
         $profilResponse->assertRedirect(route('warga.login'));
     }
@@ -199,14 +196,13 @@ class ResidentPortalTest extends TestCase
         $response->assertSee('Akumulasi Setoran Periode Ini');
     }
 
-    public function test_resident_can_view_price_catalog(): void
+    public function test_resident_price_links_point_to_the_public_price_catalog(): void
     {
-        $response = $this->withSession(['resident_id' => $this->resident->id])
-            ->get('/warga/katalog');
+        $this->withSession(['resident_id' => $this->resident->id]);
 
-        $response->assertStatus(200);
-        $response->assertSee('Harga Beli Komoditas Hari Ini');
-        $response->assertSee('Kalkulator Estimasi Tabungan');
+        $this->get('/warga/katalog')->assertNotFound();
+        $this->get(route('warga.dashboard'))->assertOk()->assertSee(route('home').'#harga');
+        $this->get(route('home'))->assertOk()->assertSee('Harga beli hari ini')->assertSee('Kalkulator Potensi Tabungan');
     }
 
     public function test_resident_can_view_profile_and_digital_qr_card(): void

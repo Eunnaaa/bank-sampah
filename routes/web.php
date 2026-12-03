@@ -62,7 +62,6 @@ Route::prefix('warga')->name('warga.')->group(function () {
     Route::middleware(['resident.auth'])->group(function () {
         Route::get('/dashboard', [ResidentDashboardController::class, 'dashboard'])->name('dashboard');
         Route::get('/riwayat', [ResidentDashboardController::class, 'riwayat'])->name('riwayat');
-        Route::get('/katalog', [ResidentDashboardController::class, 'katalog'])->name('katalog');
         Route::get('/setoran', [ResidentDashboardController::class, 'setoran'])->name('deposits.index');
         Route::post('/setoran', [ResidentDashboardController::class, 'submitDeposit'])->name('deposits.store');
         Route::delete('/setoran/{id}', [ResidentDashboardController::class, 'cancelDeposit'])->name('deposits.cancel')->whereUuid('id');
@@ -150,6 +149,8 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
         Route::post('/penjualan/{id}/koreksi', [OfftakerSaleController::class, 'reverse'])->name('sales.reverse')->whereUuid('id');
         Route::post('/gudang/opname', [OfftakerSaleController::class, 'recordStockCount'])->name('stock-adjustments.store');
         Route::post('/jadwal-operasional', [AdminDashboardController::class, 'updateSchedule'])->name('schedule.update');
+        Route::get('/audit-log', [ReportController::class, 'auditLog'])->name('audit-log.index');
+        Route::get('/kategori', [CategoryController::class, 'index'])->name('categories.index');
         Route::post('/kategori', [CategoryController::class, 'store'])->name('categories.store');
         Route::put('/kategori/{id}', [CategoryController::class, 'update'])->name('categories.update')->whereUuid('id');
         Route::delete('/kategori/{id}', [CategoryController::class, 'destroy'])->name('categories.destroy')->whereUuid('id');
@@ -157,9 +158,7 @@ Route::middleware(['auth', 'staff.auth'])->prefix('admin')->name('admin.')->grou
         Route::put('/kategori/{id}/toggle', [CategoryController::class, 'toggleStatus'])->name('categories.toggle')->whereUuid('id');
     });
 
-    Route::get('/kategori', [CategoryController::class, 'index'])->name('categories.index');
     Route::get('/laporan', [ReportController::class, 'index'])->name('reports.index');
-    Route::get('/audit-log', [ReportController::class, 'auditLog'])->name('audit-log.index');
     Route::get('/bantuan', [HelpController::class, 'index'])->name('help.index');
     Route::get('/akun/kata-sandi', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/akun/kata-sandi', [PasswordController::class, 'update'])->name('password.update')->middleware('throttle:credentials');

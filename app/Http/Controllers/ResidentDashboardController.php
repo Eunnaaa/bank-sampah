@@ -13,6 +13,7 @@ use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
+use App\Services\CollectionCalendar;
 use App\Services\DisbursementService;
 use App\Services\PinLockout;
 use App\Services\QrCodeService;
@@ -205,20 +206,6 @@ class ResidentDashboardController extends Controller
         ]);
     }
 
-    public function katalog(Request $request): View
-    {
-        $resident = $this->getResident($request);
-
-        $categories = WasteCategory::forTenant($resident->tenant_id)->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-
-        return view('warga.katalog', [
-            'resident' => $resident,
-            'categories' => $categories,
-        ]);
-    }
-
     public function profil(Request $request): View
     {
         $resident = $this->getResident($request);
@@ -266,12 +253,13 @@ class ResidentDashboardController extends Controller
         ]);
     }
 
-    public function schedules(Request $request): View
+    public function schedules(Request $request, CollectionCalendar $calendar): View
     {
         $resident = $this->getResident($request);
 
         return view('warga.jadwal', [
             'resident' => $resident,
+            'calendar' => $calendar->month(Tenant::findOrFail($resident->tenant_id), $request->query('bulan')),
             'schedules' => CollectionSchedule::forTenant($resident->tenant_id)->upcoming()->get(),
         ]);
     }
@@ -279,10 +267,11 @@ class ResidentDashboardController extends Controller
     public function notifications(Request $request): View
     {
         $resident = $this->getResident($request);
-        $notifications = $resident->notifications()->latest()->take(30)->get();
+        $notifications = $resident->notifications()->latest()->paginate(15);
+        $unreadCount = $resident->unreadNotifications()->count();
         $resident->unreadNotifications()->update(['read_at' => now()]);
 
-        return view('warga.pemberitahuan', ['resident' => $resident, 'notifications' => $notifications]);
+        return view('warga.pemberitahuan', ['resident' => $resident, 'notifications' => $notifications, 'unreadCount' => $unreadCount]);
     }
 
     public function donate(Request $request, DonateBalanceAction $action): RedirectResponse

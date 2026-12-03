@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\CollectionSchedule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class CollectionScheduleRequest extends FormRequest
 {
@@ -24,11 +26,12 @@ class CollectionScheduleRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:100'],
-            'collection_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.now(config('app.business_timezone'))->toDateString()],
+            'collection_date' => ['required', 'date_format:Y-m-d', ...$this->keepsExistingDate() ? [] : ['after_or_equal:'.now(config('app.business_timezone'))->toDateString()]],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['nullable', 'date_format:H:i', 'after:start_time'],
             'location' => ['required', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', Rule::in(array_keys(CollectionSchedule::STATUSES))],
         ];
     }
 
@@ -45,5 +48,16 @@ class CollectionScheduleRequest extends FormRequest
             'end_time.after' => 'Jam selesai harus setelah jam mulai.',
             'location.required' => 'Isi lokasi pengepulan.',
         ];
+    }
+
+    /**
+     * Jadwal lama yang tanggalnya tidak diubah tetap boleh disimpan, misalnya untuk menandainya selesai.
+     */
+    private function keepsExistingDate(): bool
+    {
+        $id = $this->route('id');
+
+        return is_string($id) && $this->user() !== null
+            && CollectionSchedule::forTenant($this->user()->tenant_id)->whereKey($id)->whereDate('collection_date', (string) $this->input('collection_date'))->exists();
     }
 }

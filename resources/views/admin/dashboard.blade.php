@@ -265,6 +265,7 @@
                 </div>
             </a>
 
+            @can('admin-only')
             <!-- Modul 3: Kategori & Harga -->
             <a href="{{ route('admin.categories.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#fcd34d'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
                 <div style="display: flex; align-items: center; justify-content: space-between;">
@@ -278,6 +279,7 @@
                     <small style="color: #64748b; font-size: 12px; line-height: 1.4; display: block; margin-top: 2px;">Kelola harga beli per kg/liter yang berlaku saat penimbangan.</small>
                 </div>
             </a>
+            @endcan
 
             <!-- Modul 4: Laporan Kas -->
             <a href="{{ route('admin.reports.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#6ee7b7'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
@@ -293,6 +295,7 @@
                 </div>
             </a>
 
+            @can('admin-only')
             <!-- Modul 5: Log Audit -->
             <a href="{{ route('admin.audit-log.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#c4b5fd'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
                 <div style="display: flex; align-items: center; justify-content: space-between;">
@@ -306,6 +309,7 @@
                     <small style="color: #64748b; font-size: 12px; line-height: 1.4; display: block; margin-top: 2px;">Rekam jejak setiap login, penimbangan, &amp; perubahan konfigurasi.</small>
                 </div>
             </a>
+            @endcan
         </div>
     </div>
 
@@ -389,7 +393,9 @@
                         <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #173f35;">Distribusi Komoditas Sampah</h3>
                         <small style="color: #64748b; font-size: 13px;">Volume terpilah per jenis &amp; nilai ekonomi</small>
                     </div>
+                    @can('admin-only')
                     <a href="{{ route('admin.categories.index') }}" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Kelola Katalog →</a>
+                    @endcan
                 </div>
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
@@ -537,6 +543,7 @@
             </div>
         </div>
 
+        @can('admin-only')
         <!-- Log Audit & Keamanan Sistem Terkini -->
         <div style="background: #ffffff; border-radius: 17px; padding: 22px; border: 1px solid #e3e9e3; box-shadow: 0 4px 18px rgba(23,63,53,0.03);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
@@ -579,6 +586,7 @@
                 @endforelse
             </div>
         </div>
+        @endcan
     </div>
 </div>
 

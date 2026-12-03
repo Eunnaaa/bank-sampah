@@ -5,7 +5,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict URFimIbaELEI8wyC8bnT0naiUC2R5ZpekRs9qfzb8oTIhnqwUC0Ca3ui41f5KqW
+\restrict 4OtOhc0ouVqCVfS9F1XFqa3fyw4WvIfb7ROMKudAmszD52dIbsedHxcEsb1dTzU
 
 -- Dumped from database version 14.20 (Homebrew)
 -- Dumped by pg_dump version 14.20 (Homebrew)
@@ -98,7 +98,8 @@ CREATE TABLE public.collection_schedules (
     location character varying(150) NOT NULL,
     notes character varying(255),
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    status character varying(20) DEFAULT 'scheduled'::character varying NOT NULL
 );
 
 
@@ -513,9 +514,9 @@ COPY public.cash_entries (id, tenant_id, recorded_by, direction, category, amoun
 -- Data for Name: collection_schedules; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.collection_schedules (id, tenant_id, created_by, title, collection_date, start_time, end_time, location, notes, created_at, updated_at) FROM stdin;
-01a23afa-3825-7095-a77f-a4c41cbe3877	86b120c7-946f-40e8-816b-a71dd27c29b0	\N	Penimbangan rutin	2026-12-05	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-03 08:16:46	2026-12-03 08:16:46
-01a23afa-3829-718a-a9a0-4cb7174cfa82	86b120c7-946f-40e8-816b-a71dd27c29b0	\N	Penimbangan rutin	2026-12-12	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-03 08:16:46	2026-12-03 08:16:46
+COPY public.collection_schedules (id, tenant_id, created_by, title, collection_date, start_time, end_time, location, notes, created_at, updated_at, status) FROM stdin;
+01a23b7a-95bd-72a9-9a0e-43b13b676e29	247e0ef2-0365-435d-9487-6cadcd565927	\N	Penimbangan rutin	2026-12-05	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-03 10:36:59	2026-12-03 10:36:59	scheduled
+01a23b7a-95bf-7107-a7c6-e7c5a321b20b	247e0ef2-0365-435d-9487-6cadcd565927	\N	Penimbangan rutin	2026-12-12	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-03 10:36:59	2026-12-03 10:36:59	scheduled
 \.
 
 
@@ -588,6 +589,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 30	2026_12_01_193421_create_notifications_table	1
 31	2026_12_01_193747_add_collection_weekday_to_tenants_table	1
 32	2026_12_01_194224_create_collection_schedules_table	1
+33	2026_12_03_103040_add_status_to_collection_schedules_table	1
 \.
 
 
@@ -620,9 +622,9 @@ COPY public.offtaker_sales (id, tenant_id, officer_id, buyer_name, sale_date, to
 --
 
 COPY public.profiles (id, tenant_id, full_name, phone_number, rt, rw, house_number, role, balance, password_hash, pin_hash, remember_token, created_at, updated_at, activation_token_hash, activation_expires_at, session_version, savings_type, deactivated_at, registration_requested_at, anonymized_at, withdrawal_approval, withdrawal_approval_expires_at, withdrawal_key_hash, withdrawal_key_issued_at) FROM stdin;
-20000000-0000-4000-8000-000000000010	86b120c7-946f-40e8-816b-a71dd27c29b0	Gary Hardyansyah	081234567890	05	08	Blok B · No. 10	admin	0	$2y$12$yJQRG5yZyvFK.VpRUkZHd.Yr4rWN6Qlg9FgQ5QQQeaYvOUkNotF5O	\N	\N	2026-12-03 08:16:45	2026-12-03 08:16:45	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
-20000000-0000-4000-8000-000000000020	86b120c7-946f-40e8-816b-a71dd27c29b0	Pak RT Slamet	081298765432	05	08	Blok A · No. 01	officer	0	$2y$12$C9ZQ568Ez7TVymYfNMCmGea1NyEsGde6runfPKlnmWq/c6T/y0t9u	\N	\N	2026-12-03 08:16:46	2026-12-03 08:16:46	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
-20000000-0000-4000-8000-000000000030	86b120c7-946f-40e8-816b-a71dd27c29b0	Keluarga Budi Santoso	081999888777	05	08	Blok C No. 05	resident	0	\N	$2y$12$uSgfn5gA3115hv1tmH8J8OywME0czMPw0/vXCZoXRr2XucaYfjDeS	\N	2026-12-03 08:16:46	2026-12-03 08:16:46	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
+20000000-0000-4000-8000-000000000010	247e0ef2-0365-435d-9487-6cadcd565927	Gary Hardyansyah	081234567890	05	08	Blok B · No. 10	admin	0	$2y$12$W01lID3jDIBrIiDjRLhbT.Aj0LR9oK9Af9r9DaGlasjwpYPYuIVWy	\N	\N	2026-12-03 10:36:58	2026-12-03 10:36:58	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
+20000000-0000-4000-8000-000000000020	247e0ef2-0365-435d-9487-6cadcd565927	Pak RT Slamet	081298765432	05	08	Blok A · No. 01	officer	0	$2y$12$/z3meqVq8yGdqjkJfWYlzej/b6fUjCZVXWZtfMYB6ZSJKKE5Sn0ji	\N	\N	2026-12-03 10:36:58	2026-12-03 10:36:58	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
+20000000-0000-4000-8000-000000000030	247e0ef2-0365-435d-9487-6cadcd565927	Keluarga Budi Santoso	081999888777	05	08	Blok C No. 05	resident	0	\N	$2y$12$Y9EuMuFOjdAdXl07uSJ2K.eh3ZknaDRad5vYoD/Ai0YXvMqX5Jzry	\N	2026-12-03 10:36:59	2026-12-03 10:36:59	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
 \.
 
 
@@ -647,7 +649,7 @@ COPY public.stock_adjustments (id, tenant_id, category_id, officer_id, system_we
 --
 
 COPY public.tenants (id, code, name, rt, rw, subdistrict, district, city, status, created_at, updated_at, collection_schedule, next_collection_date, collection_note, withdrawal_min_amount, withdrawal_daily_limit, eid_withdrawal_opens_on, eid_withdrawal_closes_on, collection_weekday) FROM stdin;
-86b120c7-946f-40e8-816b-a71dd27c29b0	bs-rt05-rw08	Bank Sampah Warga RT 05 / RW 08	05	08	\N	\N	Jakarta	active	2026-12-03 08:16:45	2026-12-03 08:16:45	\N	\N	\N	\N	\N	\N	\N	\N
+247e0ef2-0365-435d-9487-6cadcd565927	bs-rt05-rw08	Bank Sampah Warga RT 05 / RW 08	05	08	\N	\N	Jakarta	active	2026-12-03 10:36:58	2026-12-03 10:36:58	\N	\N	\N	\N	\N	\N	\N	\N
 \.
 
 
@@ -672,10 +674,10 @@ COPY public.transactions (id, resident_id, officer_id, type, total_amount, notes
 --
 
 COPY public.waste_categories (id, tenant_id, name, unit, price_per_unit, is_active, created_at, updated_at) FROM stdin;
-70126cbb-a330-4f2f-a990-385cd27dafd8	86b120c7-946f-40e8-816b-a71dd27c29b0	Plastik PET (Botol/Gelas Bening)	kg	3500	t	2026-12-03 08:16:46	2026-12-03 08:16:46
-86ea4983-6062-4b13-bf81-446df1dcac37	86b120c7-946f-40e8-816b-a71dd27c29b0	Kardus & Kertas Campur	kg	2200	t	2026-12-03 08:16:46	2026-12-03 08:16:46
-2a578864-b33d-4d8a-bee5-13cfa6ffc75e	86b120c7-946f-40e8-816b-a71dd27c29b0	Besi & Logam Daur Ulang	kg	4500	t	2026-12-03 08:16:46	2026-12-03 08:16:46
-45a0e2b3-20b7-4f90-bc42-b527ac404003	86b120c7-946f-40e8-816b-a71dd27c29b0	Minyak Jelantah Rumah Tangga	liter	6000	t	2026-12-03 08:16:46	2026-12-03 08:16:46
+5fff430d-f85b-4700-bd52-7175e73c0abd	247e0ef2-0365-435d-9487-6cadcd565927	Plastik PET (Botol/Gelas Bening)	kg	3500	t	2026-12-03 10:36:59	2026-12-03 10:36:59
+52b87c65-6561-436f-84ed-9e466794803a	247e0ef2-0365-435d-9487-6cadcd565927	Kardus & Kertas Campur	kg	2200	t	2026-12-03 10:36:59	2026-12-03 10:36:59
+41988cbb-44df-40cb-8bb3-e1301c7ea34a	247e0ef2-0365-435d-9487-6cadcd565927	Besi & Logam Daur Ulang	kg	4500	t	2026-12-03 10:36:59	2026-12-03 10:36:59
+35f2d22c-2b65-46d2-8f93-f43fcde969de	247e0ef2-0365-435d-9487-6cadcd565927	Minyak Jelantah Rumah Tangga	liter	6000	t	2026-12-03 10:36:59	2026-12-03 10:36:59
 \.
 
 
@@ -697,7 +699,7 @@ SELECT pg_catalog.setval('public.jobs_id_seq', 1, false);
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 32, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 33, true);
 
 
 --
@@ -1362,5 +1364,5 @@ ALTER TABLE ONLY public.waste_categories
 -- PostgreSQL database dump complete
 --
 
-\unrestrict URFimIbaELEI8wyC8bnT0naiUC2R5ZpekRs9qfzb8oTIhnqwUC0Ca3ui41f5KqW
+\unrestrict 4OtOhc0ouVqCVfS9F1XFqa3fyw4WvIfb7ROMKudAmszD52dIbsedHxcEsb1dTzU
 

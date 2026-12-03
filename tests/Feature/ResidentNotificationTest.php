@@ -6,6 +6,8 @@ use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use App\Notifications\ResidentActivityNotification;
+use Carbon\CarbonImmutable;
 use Tests\TestCase;
 
 class ResidentNotificationTest extends TestCase
@@ -45,5 +47,31 @@ class ResidentNotificationTest extends TestCase
 
         $this->actingAs(Profile::where('role', 'admin')->firstOrFail())->get(route('admin.dashboard'))->assertOk()
             ->assertSee('1 pencairan tertahan lebih dari 2 hari');
+    }
+
+    public function test_notifications_page_groups_by_day_marks_new_items_and_paginates(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $resident->notifications()->delete();
+        $notifyAt = function (string $time, string $title) use ($resident): void {
+            $this->travelTo(CarbonImmutable::parse($time, 'Asia/Jakarta'));
+            $resident->notify(new ResidentActivityNotification($title, 'Rincian '.$title));
+        };
+        $notifyAt('2026-12-01 09:00', 'Setoran paling lama');
+        foreach (range(1, 14) as $index) {
+            $notifyAt('2026-12-02 08:'.str_pad((string) $index, 2, '0', STR_PAD_LEFT), "Setoran kemarin {$index}");
+        }
+        $notifyAt('2026-12-03 09:30', 'Jadwal hari ini');
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 10:00', 'Asia/Jakarta'));
+        $this->withSession(['resident_id' => $resident->id]);
+
+        $this->get(route('warga.notifications.index'))->assertOk()
+            ->assertSee('16 pemberitahuan baru')
+            ->assertSeeInOrder(['Hari ini', 'Jadwal hari ini', 'Baru', '09:30', 'Kemarin', 'Setoran kemarin 14'])
+            ->assertDontSee('Setoran paling lama');
+        $this->get(route('warga.notifications.index', ['page' => 2]))->assertOk()
+            ->assertSee('Selasa, 01 Desember 2026')->assertSee('Setoran paling lama')
+            ->assertDontSee('pemberitahuan baru')->assertDontSee('class="notif-new"', false);
+        $this->assertSame(0, $resident->unreadNotifications()->count());
     }
 }

@@ -71,22 +71,24 @@
                     <span>Petugas RT</span>
                     @if(request()->routeIs('admin.officers.*'))<i></i>@endif
                 </a>
-                @endcan
                 <a href="{{ route('admin.categories.index') }}" class="{{ request()->routeIs('admin.categories.*') ? 'active' : '' }}">
                     <span><x-icon name="tag" size="18" /></span>
                     <span>Kategori &amp; Harga</span>
                     @if(request()->routeIs('admin.categories.*'))<i></i>@endif
                 </a>
+                @endcan
                 <a href="{{ route('admin.reports.index') }}" class="{{ request()->routeIs('admin.reports.*') ? 'active' : '' }}">
                     <span><x-icon name="trending-up" size="18" /></span>
                     <span>Laporan</span>
                     @if(request()->routeIs('admin.reports.*'))<i></i>@endif
                 </a>
+                @can('admin-only')
                 <a href="{{ route('admin.audit-log.index') }}" class="{{ request()->routeIs('admin.audit-log.*') ? 'active' : '' }}">
                     <span><x-icon name="shield" size="18" /></span>
                     <span>Log Audit</span>
                     @if(request()->routeIs('admin.audit-log.*'))<i></i>@endif
                 </a>
+                @endcan
             </nav>
 
             <a class="sidebar-cta" href="{{ route('admin.weighing.index') }}">

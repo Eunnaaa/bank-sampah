@@ -142,7 +142,6 @@ class SecurityRegressionTest extends TestCase
 
         $this->withSession(['resident_id' => $resident->id])
             ->getJson('/api/warga/katalog')->assertOk()->assertJsonMissing(['id' => $otherCategory->id]);
-        $this->get('/warga/katalog')->assertOk()->assertDontSee($otherCategory->name);
     }
 
     public function test_staff_cannot_read_or_modify_another_tenants_data(): void

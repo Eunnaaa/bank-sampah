@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\CollectionSchedule;
 use App\Models\Profile;
 use Carbon\CarbonImmutable;
+use Illuminate\Console\Scheduling\Schedule;
 use Tests\TestCase;
 
 class CollectionScheduleTest extends TestCase
@@ -51,22 +52,110 @@ class CollectionScheduleTest extends TestCase
         $this->get(route('admin.schedules.index'))->assertOk()->assertDontSee('Pos lain');
     }
 
-    public function test_resident_sees_only_upcoming_schedules_of_their_own_rt(): void
+    public function test_resident_calendar_shows_own_rt_month_and_next_active_schedule(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
         $resident = Profile::where('role', 'resident')->firstOrFail();
         CollectionSchedule::query()->delete();
         $own = CollectionSchedule::factory()->state(['tenant_id' => $resident->tenant_id]);
-        $own->create(['collection_date' => '2026-12-01', 'location' => 'Jadwal Kemarin']);
-        $own->create(['collection_date' => '2026-12-02', 'location' => 'Jadwal Hari Ini']);
-        $own->create(['collection_date' => '2026-12-12', 'location' => 'Jadwal Pekan Depan']);
-        CollectionSchedule::factory()->create(['collection_date' => '2026-12-05', 'location' => 'Jadwal RT Sebelah']);
+        $own->create(['title' => 'Jadwal Kemarin', 'collection_date' => '2026-12-01']);
+        $own->create(['title' => 'Jadwal Batal', 'collection_date' => '2026-12-03', 'status' => CollectionSchedule::STATUS_CANCELLED]);
+        $own->create(['title' => 'Jadwal Pekan Depan', 'collection_date' => '2026-12-12']);
+        $own->create(['title' => 'Jadwal Januari', 'collection_date' => '2027-01-09']);
+        CollectionSchedule::factory()->create(['title' => 'Jadwal RT Sebelah', 'collection_date' => '2026-12-05']);
 
         $this->get(route('warga.schedules.index'))->assertRedirect(route('warga.login'));
-        $this->withSession(['resident_id' => $resident->id])->get(route('warga.schedules.index'))->assertOk()
-            ->assertSeeInOrder(['Jadwal Hari Ini', 'Jadwal Pekan Depan'])
-            ->assertDontSee('Jadwal Kemarin')
-            ->assertDontSee('Jadwal RT Sebelah');
-        $this->get(route('warga.dashboard'))->assertOk()->assertSee('Jadwal Hari Ini')->assertSee(route('warga.schedules.index'));
+        $page = $this->withSession(['resident_id' => $resident->id])->get(route('warga.schedules.index'))->assertOk();
+        $page->assertSeeInOrder(['JADWAL TERDEKAT', 'Jadwal Pekan Depan', 'Desember 2026'])
+            ->assertSee('Jadwal Kemarin')
+            ->assertSee('Dibatalkan')
+            ->assertDontSee('Jadwal RT Sebelah')
+            ->assertDontSee('Jadwal Januari')
+            ->assertDontSee(route('admin.schedules.store'));
+        $this->get(route('warga.schedules.index', ['bulan' => '2027-01']))->assertOk()->assertSee('Januari 2027')->assertSee('Jadwal Januari');
+        $this->get(route('warga.dashboard'))->assertOk()->assertSee('Jadwal Pekan Depan')->assertDontSee('Jadwal Batal');
+    }
+
+    public function test_staff_calendar_navigates_months_and_marks_the_routine_weekday(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+        $officer->tenant->update(['collection_weekday' => CarbonImmutable::SATURDAY]);
+        CollectionSchedule::factory()->state(['tenant_id' => $officer->tenant_id])->create(['title' => 'Pengepulan Januari', 'collection_date' => '2027-01-16']);
+        $this->actingAs($officer);
+
+        $this->get(route('admin.schedules.index'))->assertOk()->assertSee('Desember 2026')->assertSee('Rutin')
+            ->assertSee('Jadwal operasional rutin')->assertDontSee('Pengepulan Januari');
+        $this->get(route('admin.schedules.index', ['bulan' => '2027-01']))->assertOk()->assertSee('Januari 2027')->assertSee('Pengepulan Januari');
+        $this->get(route('admin.schedules.index', ['bulan' => '2027-13']))->assertOk()->assertSee('Desember 2026');
+    }
+
+    public function test_past_schedule_can_be_marked_done_but_not_moved_to_another_past_date(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $admin = Profile::where('role', 'admin')->firstOrFail();
+        $schedule = CollectionSchedule::factory()->state(['tenant_id' => $admin->tenant_id])->create(['collection_date' => '2026-11-28', 'start_time' => '08:00']);
+        $payload = ['title' => $schedule->title, 'collection_date' => '2026-11-28', 'start_time' => '08:00', 'location' => $schedule->location];
+        $this->actingAs($admin);
+
+        $this->put(route('admin.schedules.update', $schedule), $payload + ['status' => CollectionSchedule::STATUS_DONE])
+            ->assertSessionHasNoErrors()->assertRedirect(route('admin.schedules.index', ['bulan' => '2026-11']));
+        $this->assertSame(CollectionSchedule::STATUS_DONE, $schedule->fresh()->status);
+        $this->assertSame(0, Profile::where('role', 'resident')->where('tenant_id', $admin->tenant_id)->firstOrFail()->notifications()->count());
+
+        $this->put(route('admin.schedules.update', $schedule), ['collection_date' => '2026-11-27'] + $payload)
+            ->assertSessionHasErrors(['collection_date' => 'Tanggal pengepulan tidak boleh sebelum hari ini.']);
+        $this->put(route('admin.schedules.update', $schedule), ['status' => 'hilang'] + $payload)
+            ->assertSessionHasErrors(['status' => 'Status yang dipilih tidak valid.']);
+        $this->assertTrue($schedule->fresh()->collection_date->isSameDay('2026-11-28'));
+    }
+
+    public function test_residents_of_the_rt_are_notified_when_a_schedule_is_created_changed_or_cancelled(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+        $resident = Profile::where('role', 'resident')->where('tenant_id', $officer->tenant_id)->firstOrFail();
+        $otherResident = Profile::factory()->create(['role' => 'resident']);
+        $payload = ['title' => 'Penimbangan rutin', 'collection_date' => '2026-12-05', 'start_time' => '08:00', 'location' => 'Pos RT'];
+        $titles = fn (): array => $resident->fresh()->notifications()->oldest()->get()->pluck('data.title')->all();
+        $this->actingAs($officer);
+
+        $this->post(route('admin.schedules.store'), $payload)->assertSessionHasNoErrors();
+        $schedule = CollectionSchedule::where('location', 'Pos RT')->sole();
+        $this->put(route('admin.schedules.update', $schedule), ['notes' => 'Bawa karung sendiri'] + $payload)->assertSessionHasNoErrors();
+        $this->put(route('admin.schedules.update', $schedule), ['start_time' => '09:00'] + $payload)->assertSessionHasNoErrors();
+        $this->put(route('admin.schedules.update', $schedule), ['start_time' => '09:00', 'status' => CollectionSchedule::STATUS_CANCELLED] + $payload)->assertSessionHasNoErrors();
+
+        $this->assertSame(['Jadwal pengepulan baru', 'Jadwal pengepulan diubah', 'Jadwal pengepulan dibatalkan'], $titles());
+        $this->assertSame(0, $otherResident->notifications()->count());
+    }
+
+    public function test_scheduled_command_marks_only_past_scheduled_collections_as_done(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 00:05', 'Asia/Jakarta'));
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $own = CollectionSchedule::factory()->state(['tenant_id' => $resident->tenant_id]);
+        $yesterday = $own->create(['collection_date' => '2026-12-02']);
+        $cancelled = $own->create(['collection_date' => '2026-12-01', 'status' => CollectionSchedule::STATUS_CANCELLED]);
+        $today = $own->create(['collection_date' => '2026-12-03']);
+
+        $this->artisan('bank-sampah:complete-past-collection-schedules')->assertSuccessful();
+
+        $this->assertSame(CollectionSchedule::STATUS_DONE, $yesterday->fresh()->status);
+        $this->assertSame(CollectionSchedule::STATUS_CANCELLED, $cancelled->fresh()->status);
+        $this->assertSame(CollectionSchedule::STATUS_SCHEDULED, $today->fresh()->status);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'COMPLETE_COLLECTION_SCHEDULE', 'target_id' => $yesterday->id, 'actor_id' => 'system:scheduler']);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'COMPLETE_COLLECTION_SCHEDULE', 'target_id' => $cancelled->id]);
+        $this->assertSame(0, $resident->notifications()->count());
+    }
+
+    public function test_past_collection_schedules_are_completed_every_night_in_business_time(): void
+    {
+        $event = collect(app(Schedule::class)->events())
+            ->first(fn ($event): bool => str_contains((string) $event->command, 'bank-sampah:complete-past-collection-schedules'));
+
+        $this->assertNotNull($event);
+        $this->assertSame('5 0 * * *', $event->expression);
+        $this->assertSame('Asia/Jakarta', $event->timezone);
     }
 }

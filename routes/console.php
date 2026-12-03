@@ -2,9 +2,11 @@
 
 use App\Actions\IssueWithdrawalKeyAction;
 use App\Models\AuditLog;
+use App\Models\CollectionSchedule;
 use App\Models\Profile;
 use App\Models\Tenant;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -318,3 +320,22 @@ Artisan::command('bank-sampah:prune-withdrawal-approvals', function (): void {
 })->purpose('Hapus persetujuan pencairan yang kedaluwarsa');
 
 Schedule::command('bank-sampah:prune-withdrawal-approvals')->everyFiveMinutes();
+
+Artisan::command('bank-sampah:complete-past-collection-schedules', function (): void {
+    CollectionSchedule::where('status', CollectionSchedule::STATUS_SCHEDULED)
+        ->whereDate('collection_date', '<', now(config('app.business_timezone'))->toDateString())
+        ->chunkById(200, function (Collection $schedules): void {
+            DB::transaction(function () use ($schedules): void {
+                foreach ($schedules as $schedule) {
+                    $schedule->update(['status' => CollectionSchedule::STATUS_DONE]);
+                    AuditLog::create([
+                        'actor_id' => 'system:scheduler', 'actor_name' => 'Penjadwal sistem', 'tenant_id' => $schedule->tenant_id,
+                        'action' => 'COMPLETE_COLLECTION_SCHEDULE', 'target_type' => 'collection_schedule', 'target_id' => $schedule->id,
+                        'details' => "Jadwal pengepulan otomatis ditandai selesai: {$schedule->title}, {$schedule->collection_date->translatedFormat('d M Y')}",
+                    ]);
+                }
+            });
+        });
+})->purpose('Tandai jadwal pengepulan yang tanggalnya sudah lewat sebagai selesai');
+
+Schedule::command('bank-sampah:complete-past-collection-schedules')->dailyAt('00:05')->timezone(config('app.business_timezone'));

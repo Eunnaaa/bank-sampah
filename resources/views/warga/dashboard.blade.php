@@ -50,7 +50,7 @@
             </p>
         </div>
         <div class="hero-actions" style="display: flex; gap: 10px; flex-shrink: 0; flex-wrap: wrap;">
-            <a href="{{ route('warga.katalog') }}" class="primary-button" style="display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(23,63,53,0.18);">
+            <a href="{{ route('home') }}#harga" class="primary-button" style="display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(23,63,53,0.18);">
                 <x-icon name="tag" size="16" />
                 <span>Katalog Harga Beli</span>
             </a>
@@ -192,7 +192,7 @@
             </a>
 
             <!-- Modul 2: Katalog Harga -->
-            <a href="{{ route('warga.katalog') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#fcd34d'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('home') }}#harga" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#fcd34d'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #fefce8; color: #ca8a04; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="tag" size="18" />
@@ -254,7 +254,7 @@
                         </div>
                         <small style="color: #64748b; font-size: 13px;">Volume sampah terpilah yang disetorkan keluarga Anda 7 hari terakhir</small>
                     </div>
-                    <a href="{{ route('warga.katalog') }}" class="btn-outline-small">
+                    <a href="{{ route('home') }}#harga" class="btn-outline-small">
                         <x-icon name="tag" size="14" />
                         <span>Katalog Harga</span>
                     </a>
@@ -315,7 +315,7 @@
                         <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #173f35;">Komposisi Sampah Terpilah</h3>
                         <small style="color: #64748b; font-size: 13px;">Rincian jenis komoditas sampah dan proporsi per satuan dan nilai setoran</small>
                     </div>
-                    <a href="{{ route('warga.katalog') }}" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Lihat Katalog Lengkap →</a>
+                    <a href="{{ route('home') }}#harga" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Lihat Katalog Lengkap →</a>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 14px;">
@@ -358,7 +358,7 @@
                         <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #173f35;">Harga Beli Komoditas Hari Ini</h3>
                         <small style="color: #64748b; font-size: 13px;">Patokan harga beli resmi dari Bank Sampah RT</small>
                     </div>
-                    <a href="{{ route('warga.katalog') }}" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Kalkulator Tabungan →</a>
+                    <a href="{{ route('home') }}#harga" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Kalkulator Tabungan →</a>
                 </div>
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
