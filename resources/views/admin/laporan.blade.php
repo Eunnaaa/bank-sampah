@@ -10,10 +10,14 @@
                 </span>
             </div>
             <h1>Laporan &amp; Rekapitulasi Kas</h1>
-            <p>Unduh data rekapitulasi komoditas dan buku besar mutasi transaksi kas untuk transparansi audit RT/RW.</p>
+            <p>Lihat rekapitulasi komoditas dan mutasi kas RT/RW.</p>
         </div>
-        @can('admin-only')
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <a href="{{ route('admin.reports.export-excel') }}"
+               class="primary-button">
+                <span aria-hidden="true"><x-icon name="download" size="14" /></span> Unduh Semua Pembukuan (Excel)
+            </a>
+            @can('admin-only')
             <a href="{{ route('admin.reports.export-csv', $range) }}"
                class="csv-button"
                style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
@@ -24,8 +28,8 @@
                style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
                 <x-icon name="bar-chart" size="14" /> Unduh Buku Besar Kas (CSV)
             </a>
+            @endcan
         </div>
-        @endcan
     </div>
 
     <!-- Filter Periode -->

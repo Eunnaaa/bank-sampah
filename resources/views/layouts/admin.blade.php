@@ -125,12 +125,6 @@
                         <small style="color: #94a3b8; font-size: 11px;">{{ auth()->user()->role === 'admin' ? 'Administrator' : 'Petugas Lapangan' }}</small>
                     </div>
                 </div>
-                <form action="{{ route('logout') }}" method="POST" style="margin: 0; flex-shrink: 0;">
-                    @csrf
-                    <button type="submit" title="Keluar sesi" style="background: none; border: none; color: #94a3b8; cursor: pointer; padding: 6px; display: flex; align-items: center;">
-                        <x-icon name="log-out" size="18" />
-                    </button>
-                </form>
             </div>
         </aside>
 
@@ -143,20 +137,27 @@
                     <kbd>Enter</kbd>
                 </form>
 
-                <div class="topbar-actions" style="display: flex; align-items: center; gap: 14px;">
+                <div class="topbar-actions admin-topbar-actions">
                     @if(!request()->routeIs('admin.dashboard'))
                     <a href="{{ route('admin.weighing.index') }}" class="primary-button compact" style="gap: 6px; font-size: 13px;">
                         <x-icon name="plus" size="15" />
                         <span>Catat Timbang</span>
                     </a>
                     @endif
-                    <div class="profile-chip" style="display: flex; align-items: center; gap: 8px;">
+                    <div class="profile-chip">
                         <div class="avatar avatar-admin">{{ strtoupper(substr(auth()->user()->full_name, 0, 1)) }}</div>
                         <div class="profile-copy">
                             <strong>{{ auth()->user()->full_name }}</strong>
                             <span>{{ auth()->user()->role === 'admin' ? 'Administrator' : 'Petugas Lapangan' }}</span>
                         </div>
                     </div>
+                    <form class="admin-logout" action="{{ route('logout') }}" method="POST" aria-labelledby="admin-logout-button">
+                        @csrf
+                        <button id="admin-logout-button" type="submit" class="secondary-button">
+                            <span aria-hidden="true"><x-icon name="log-out" size="16" /></span>
+                            Keluar
+                        </button>
+                    </form>
                 </div>
             </header>
 

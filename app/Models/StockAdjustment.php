@@ -16,14 +16,17 @@ class StockAdjustment extends Model
     use HasUuids;
 
     protected $fillable = [
-        'tenant_id', 'category_id', 'officer_id', 'system_weight', 'counted_weight', 'weight', 'cost_value', 'reason',
+        'tenant_id', 'category_id', 'officer_id', 'system_weight', 'counted_weight', 'weight', 'cost_value', 'reason', 'inventory_allocations',
     ];
+
+    protected $hidden = ['inventory_allocations'];
 
     protected $casts = [
         'system_weight' => 'decimal:2',
         'counted_weight' => 'decimal:2',
         'weight' => 'decimal:2',
         'cost_value' => 'integer',
+        'inventory_allocations' => 'array',
     ];
 
     #[Scope]

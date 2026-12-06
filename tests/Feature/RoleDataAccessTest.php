@@ -49,10 +49,19 @@ class RoleDataAccessTest extends TestCase
         $this->actingAs(Profile::where('role', 'officer')->firstOrFail())->get(route($route))->assertForbidden();
     }
 
-    public function test_officers_see_the_report_without_download_links(): void
+    public function test_officers_see_only_the_excel_download_link(): void
     {
         $this->actingAs(Profile::where('role', 'officer')->firstOrFail())->get(route('admin.reports.index'))->assertOk()
             ->assertSee('Rekapitulasi Volume Per Komoditas')
+            ->assertSee(route('admin.reports.export-excel'))
+            ->assertDontSee(route('admin.reports.export-csv'))
             ->assertDontSee(route('admin.reports.export-ledger'));
+    }
+
+    public function test_residents_cannot_export_accounting_workbooks(): void
+    {
+        $this->actingAs(Profile::where('role', 'resident')->firstOrFail())
+            ->get(route('admin.reports.export-excel'))
+            ->assertRedirect(route('warga.dashboard'));
     }
 }

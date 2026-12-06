@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Profile;
 use App\Models\Transaction;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -18,25 +19,27 @@ class ResidentWithdrawalPageTest extends TestCase
         $this->withdrawal($resident, 7000, Transaction::PAYOUT_PENDING);
         $this->withdrawal($resident, 8000, Transaction::PAYOUT_PAID, ['payout_paid_at' => now()]);
         $this->withdrawal($resident, 9000, Transaction::PAYOUT_CANCELLED, ['payout_cancelled_at' => now(), 'payout_cancellation_reason' => 'Nomor rekening tidak aktif']);
+        $this->travel(1)->seconds();
+        $this->approvedCashWithdrawal($resident, 12000);
         $neighbour = Profile::factory()->create(['tenant_id' => $resident->tenant_id]);
         $this->withdrawal($neighbour, 6543, Transaction::PAYOUT_PAID, ['payout_paid_at' => now()]);
 
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
         $this->from(route('warga.withdrawals.index'))->post(route('warga.withdrawals.authorize'), [
-            'amount' => 12000, 'current_pin' => '1234', 'withdrawal_key' => self::WITHDRAWAL_KEY,
+            'current_pin' => '1234', 'withdrawal_key' => self::WITHDRAWAL_KEY,
         ])->assertRedirect(route('warga.withdrawals.index'));
-        $code = session('withdrawal_code');
+        $code = Crypt::decryptString(session('withdrawal_code'));
 
         $this->get(route('warga.withdrawals.index'))->assertOk()
             ->assertSee($code)
             ->assertSee('Kunci pencairan aktif sejak 20 November 2026')
             ->assertSee('Batalkan Kode')
             ->assertSee('Rp 12.000')
-            ->assertSeeInOrder(['Dibatalkan', 'Nomor rekening tidak aktif'])
+            ->assertSee('Dibatalkan')->assertSee('Nomor rekening tidak aktif')
             ->assertSee('Disalurkan')
             ->assertSee('Menunggu Penyaluran')
             ->assertDontSee('Rp 6.543');
-        $this->get(route('warga.withdrawals.index'))->assertOk()->assertDontSee($code)->assertSee('Kode persetujuan aktif');
+        $this->get(route('warga.withdrawals.index'))->assertOk()->assertDontSee($code)->assertSee('Anda masih punya kode ambil aktif.');
     }
 
     public function test_resident_revokes_the_active_code_so_the_admin_can_no_longer_use_it(): void
@@ -65,7 +68,7 @@ class ResidentWithdrawalPageTest extends TestCase
 
         $this->withSession(['resident_id' => $resident->id])->get(route('warga.withdrawals.index'))->assertOk()
             ->assertSee('Temui petugas RT dengan membawa kartu identitas untuk mendapatkan kunci pencairan.')
-            ->assertDontSee('Setujui Nominal &amp; Buat Kode', false);
+            ->assertDontSee('Buat Kode Ambil');
     }
 
     public function test_cancellation_reason_is_escaped_on_the_resident_page(): void

@@ -66,12 +66,12 @@
                     <span class="terms-num">05</span>
                     <h2>Pencairan Saldo Tabungan</h2>
                 </div>
-                <p>Nasabah dapat mengajukan pencairan melalui tunai, transfer bank, atau dompet digital kepada bendahara bank sampah.</p>
+                <p>Nasabah dapat mengajukan pencairan tunai di Pos RT melalui menu Pencairan.</p>
                 <ul>
-                    <li>Pencairan dapat dilakukan pada jadwal operasional atau acara pencairan bersama menjelang hari raya / akhir tahun.</li>
-                    <li>Nominal penarikan maksimal sama dengan saldo tercatat saat diverifikasi.</li>
-                    <li>Nasabah memilih nominal dan metode penyaluran, lalu mengonfirmasi PIN dan kunci pencairan melalui menu Pencairan untuk mendapatkan kode persetujuan sekali pakai yang berlaku 10 menit.</li>
-                    <li>Saldo ditahan selama pengajuan menunggu penyaluran. Bukti diterbitkan setelah pengurus mengonfirmasi dana sudah disalurkan.</li>
+                    <li>Nasabah memasukkan nominal dan PIN. Pengurus memeriksa saldo dan ketersediaan kas sebelum menyetujui pengajuan.</li>
+                    <li>Saldo ditahan setelah pengajuan disetujui. Nasabah dapat mengambil uang tunai pada jam layanan Pos RT.</li>
+                    <li>Nasabah membawa identitas dan membuat kode ambil sekali pakai dengan PIN dan kunci pencairan. Kode berlaku 10 menit.</li>
+                    <li>Bukti terbit setelah pengurus mengonfirmasi penyerahan uang tunai. Pembatalan mengembalikan saldo yang ditahan.</li>
                 </ul>
             </article>
 

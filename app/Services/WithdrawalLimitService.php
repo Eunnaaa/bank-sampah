@@ -42,11 +42,12 @@ class WithdrawalLimitService
             return null;
         }
 
+        $start = now(config('app.business_timezone'))->startOfDay();
         $usedToday = (int) $resident->transactions()->where('type', 'withdrawal')->whereNull('reversal_of_id')->doesntHave('reversal')
             ->where(fn (Builder $query): Builder => $query->whereNull('payout_channel')->orWhere('payout_channel', '!=', 'sedekah'))
             ->where(fn (Builder $query): Builder => $query->whereNull('payout_status')
                 ->orWhereIn('payout_status', [Transaction::PAYOUT_PENDING, Transaction::PAYOUT_PAID]))
-            ->onLocalDay(now())
+            ->whereRaw('coalesce(payout_approved_at, created_at) >= ? and coalesce(payout_approved_at, created_at) < ?', [$start->copy()->utc(), $start->copy()->addDay()->utc()])
             ->sum('total_amount');
 
         return max(0, $tenant->withdrawal_daily_limit - $usedToday);

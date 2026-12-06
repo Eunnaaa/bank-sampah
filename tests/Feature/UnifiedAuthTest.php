@@ -157,8 +157,8 @@ class UnifiedAuthTest extends TestCase
             'rt' => '05',
             'rw' => '08',
             'house_number' => 'Blok D No. 15',
-            'pin' => '5678',
-            'pin_confirmation' => '5678',
+            'pin' => '2468',
+            'pin_confirmation' => '2468',
         ]);
 
         $response->assertRedirect(route('warga.dashboard'));
@@ -172,7 +172,7 @@ class UnifiedAuthTest extends TestCase
 
         $newResident = Profile::where('phone_number', '085712345678')->first();
         $this->assertNotNull($newResident);
-        $this->assertTrue(Hash::check('5678', $newResident->pin_hash));
+        $this->assertTrue(Hash::check('2468', $newResident->pin_hash));
     }
 
     public function test_invited_registration_strictly_preserves_resident_role(): void
@@ -188,8 +188,8 @@ class UnifiedAuthTest extends TestCase
             'rt' => '05',
             'rw' => '08',
             'house_number' => 'Blok X No. 99',
-            'pin' => '9999',
-            'pin_confirmation' => '9999',
+            'pin' => '2468',
+            'pin_confirmation' => '2468',
         ]);
 
         $created = Profile::where('phone_number', '089988776655')->first();

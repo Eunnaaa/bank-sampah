@@ -4,16 +4,21 @@ namespace App\Actions;
 
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Notifications\ResidentActivityNotification;
+use App\Services\CashBookService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ResolveWithdrawalAction
 {
-    public function execute(Profile $admin, string $transactionId, string $status, ?string $reason = null): Transaction
+    public function __construct(private CashBookService $cashBook) {}
+
+    public function execute(Profile $admin, string $transactionId, string $status, ?string $reason = null, ?string $pickupCode = null): Transaction
     {
-        abort_unless($admin->role === 'admin' && $admin->tenant_id, 403);
+        abort_unless($admin->isAdmin() && $admin->tenant_id && ! $admin->isDeactivated(), 403);
         if (! in_array($status, [Transaction::PAYOUT_PAID, Transaction::PAYOUT_CANCELLED], true)) {
             throw new \InvalidArgumentException('Invalid payout resolution.');
         }
@@ -21,12 +26,17 @@ class ResolveWithdrawalAction
             throw new \InvalidArgumentException('A cancelled payout needs a reason.');
         }
 
-        return DB::transaction(function () use ($admin, $transactionId, $status, $reason): Transaction {
+        return DB::transaction(function () use ($admin, $transactionId, $status, $reason, $pickupCode): Transaction {
+            Tenant::query()->lockForUpdate()->findOrFail($admin->tenant_id);
             $transaction = Transaction::forTenant($admin->tenant_id)->where('type', 'withdrawal')->findOrFail($transactionId);
             $resident = Profile::forTenant($admin->tenant_id)->where('role', 'resident')->lockForUpdate()->findOrFail($transaction->resident_id);
             $transaction = $resident->transactions()->lockForUpdate()->findOrFail($transaction->id);
 
             if ($transaction->payout_status === $status) {
+                if ($status === Transaction::PAYOUT_PAID && $transaction->payout_approved_at) {
+                    throw ValidationException::withMessages(['payout' => 'Uang tunai untuk pencairan ini sudah diserahkan.']);
+                }
+
                 return $transaction;
             }
 
@@ -35,6 +45,27 @@ class ResolveWithdrawalAction
             }
 
             $paid = $status === Transaction::PAYOUT_PAID;
+            if ($transaction->payout_approved_at) {
+                $approval = $resident->withdrawal_approval;
+                $matchesPayout = ($approval['transaction_id'] ?? null) === $transaction->id;
+                if ($paid) {
+                    if (! $matchesPayout || $pickupCode === null
+                        || ! hash_equals($approval['code_hash'], hash('sha256', strtoupper($pickupCode)))
+                        || ! CarbonImmutable::parse($approval['expires_at'])->isFuture()) {
+                        throw ValidationException::withMessages(['authorization_code' => 'Kode ambil tidak sesuai atau sudah kedaluwarsa.']);
+                    }
+                    if ($transaction->total_amount > $this->cashBook->summary($admin->tenant_id)['cash']) {
+                        throw ValidationException::withMessages(['payout' => 'Kas tunai saat ini belum cukup untuk menyerahkan dana.']);
+                    }
+                } elseif (! array_key_exists($reason, Transaction::PAYOUT_REASONS)) {
+                    throw ValidationException::withMessages(['reason' => 'Pilih alasan pembatalan.']);
+                }
+                if ($matchesPayout) {
+                    $resident->forceFill(['withdrawal_approval' => null])->save();
+                }
+            }
+
+            $reason = $reason === null ? null : (Transaction::PAYOUT_REASONS[$reason] ?? $reason);
             if (! $paid) {
                 $resident->increment('balance', $transaction->total_amount);
             }

@@ -21,7 +21,8 @@
         @endforeach
         @foreach($calendar['weeks'] as $week)
             @foreach($week as $day)
-                <div role="gridcell" @class(['cal-day', 'is-outside' => ! $day['inMonth'], 'is-today' => $day['isToday'], 'is-past' => $day['isPast'], 'is-routine' => $day['isRoutine']])>
+                @php($firstSchedule = $editable ? null : ($day['schedules'][0] ?? null))
+                <div role="gridcell" @class(['cal-day', 'is-outside' => ! $day['inMonth'], 'is-today' => $day['isToday'], 'is-past' => $day['isPast'], 'is-routine' => $day['isRoutine'], 'has-details' => $firstSchedule !== null])>
                     <div class="cal-day-top">
                         <span class="cal-date">{{ $day['day'] }}</span>
                         @if($editable && ! $day['isPast'])
@@ -38,6 +39,11 @@
                             <span class="cal-event {{ $schedule->status }}" title="{{ $schedule->title }} · {{ $schedule->timeRange() }} · {{ $schedule->location }}"><strong>{{ substr($schedule->start_time, 0, 5) }}</strong> {{ $schedule->title }}</span>
                         @endif
                     @endforeach
+                    @if($firstSchedule)
+                        <a class="cal-detail-link"
+                            href="{{ $day['inMonth'] ? '' : route($routeName, ['bulan' => substr($day['date'], 0, 7)]) }}#jadwal-{{ $firstSchedule->id }}"
+                            aria-label="Lihat jadwal {{ $firstSchedule->collection_date->translatedFormat('d F Y') }}"></a>
+                    @endif
                 </div>
             @endforeach
         @endforeach
@@ -61,6 +67,10 @@
     .cal-day.is-today { border-color: #173f35; box-shadow: inset 0 0 0 1px #173f35; }
     .cal-day-top { display: flex; align-items: center; justify-content: space-between; }
     .cal-date { font-weight: 700; font-size: 13px; color: #17251f; }
+    .cal-day.has-details { position: relative; }
+    .cal-day.has-details .cal-date { color: #173f35; text-decoration: underline; text-underline-offset: 2px; }
+    .cal-detail-link { position: absolute; inset: 0 0 auto; min-height: 1.65rem; border-radius: inherit; }
+    .cal-detail-link:focus-visible { outline: 2px solid #173f35; outline-offset: 1px; }
     .cal-day.is-today .cal-date { background: #173f35; color: #fff; border-radius: 999px; padding: 1px 7px; }
     .cal-add { width: 22px; height: 22px; border: 1px dashed #9fb8a8; border-radius: 6px; background: transparent; color: #286553; font-weight: 700; cursor: pointer; line-height: 1; }
     .cal-add:hover, .cal-add:focus-visible { background: #ecf8d2; border-style: solid; }
@@ -71,6 +81,7 @@
     .cal-event.cancelled { border-color: #c4543a; background: #fbe9e5; color: #8f2d1c; text-decoration: line-through; }
     @media (max-width: 720px) {
         .cal-day { min-height: 54px; padding: 4px; }
+        .cal-detail-link { inset: 0; }
         .cal-event { font-size: 0; padding: 0; height: 6px; border-left-width: 0; border-radius: 3px; background: #2f815d; }
         .cal-event.done { background: #8a9a91; } .cal-event.cancelled { background: #c4543a; }
         .cal-routine { font-size: 0; padding: 0; width: 6px; height: 6px; background: #9fc24a; }

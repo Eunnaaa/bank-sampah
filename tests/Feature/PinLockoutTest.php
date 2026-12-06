@@ -120,10 +120,10 @@ class PinLockoutTest extends TestCase
             ->assertSessionHas('success');
         $token = Str::after(session('activation_url'), 'token=');
         $this->post('/logout');
-        $this->post(route('register.post'), ['token' => $token, 'pin' => '4321', 'pin_confirmation' => '4321']);
+        $this->post(route('register.post'), ['token' => $token, 'pin' => '2468', 'pin_confirmation' => '2468']);
         $this->post('/logout');
 
-        $this->post('/login', ['phone' => self::RESIDENT_PHONE, 'pin' => '4321'])
+        $this->post('/login', ['phone' => self::RESIDENT_PHONE, 'pin' => '2468'])
             ->assertRedirect(route('warga.dashboard'));
     }
 

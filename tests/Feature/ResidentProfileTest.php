@@ -283,9 +283,9 @@ class ResidentProfileTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'REACTIVATE_RESIDENT', 'actor_id' => $admin->id, 'target_id' => $resident->id]);
 
         $this->post('/logout');
-        $this->post('/daftar', ['token' => Str::after($invitation, 'token='), 'pin' => '9876', 'pin_confirmation' => '9876'])
+        $this->post('/daftar', ['token' => Str::after($invitation, 'token='), 'pin' => '2468', 'pin_confirmation' => '2468'])
             ->assertRedirect(route('warga.dashboard'));
-        $this->assertTrue(Hash::check('9876', $resident->refresh()->pin_hash));
+        $this->assertTrue(Hash::check('2468', $resident->refresh()->pin_hash));
     }
 
     public function test_officer_cannot_reactivate_a_deactivated_resident(): void

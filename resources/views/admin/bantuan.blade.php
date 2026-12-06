@@ -34,13 +34,12 @@
                 <span class="terms-num">02</span>
                 <h2>SOP Pencairan Saldo</h2>
             </div>
-            <p>Pengurus menangani penyaluran tunai, transfer bank, atau dompet digital sesuai pilihan warga.</p>
+            <p>Pengajuan baru dicairkan tunai di Pos RT.</p>
             <ul>
-                <li>Sekali per warga, petugas memeriksa identitas warga secara langsung lalu menerbitkan kunci pencairan dari menu Warga dengan tombol <strong>Terbitkan Kunci</strong>. Pengurus tidak dapat menerbitkan kunci.</li>
-                <li>Warga membuka menu Pencairan, memilih metode dan nominal, lalu memasukkan PIN dan kunci pencairan untuk membuat kode persetujuan yang berlaku 10 menit.</li>
-                <li>Di menu Warga, pilih <strong>Cairkan</strong>, masukkan nominal yang sama, kode persetujuan, dan kata sandi pengurus untuk menahan saldo.</li>
-                <li>Di menu Pencairan, periksa metode dan tujuan penyaluran, lalu salurkan dana sekali untuk setiap ID transaksi.</li>
-                <li>Setelah penyaluran berhasil, pilih <strong>Konfirmasi Dana Disalurkan</strong> untuk menerbitkan bukti. Jika penyaluran batal, tulis alasannya lalu pilih <strong>Batalkan dan Kembalikan Saldo</strong>. Warga melihat alasan tersebut.</li>
+                <li>Petugas memeriksa identitas dan menerbitkan kunci pencairan dari menu Warga.</li>
+                <li>Warga mengajukan nominal dengan PIN. Pengurus menyetujui pengajuan di menu Pencairan setelah memeriksa uang tunai yang tersedia dan pecahannya. Persetujuan menahan saldo.</li>
+                <li>Di pos, periksa identitas warga dan minta kode ambil sekali pakai yang ia buat dengan PIN dan kunci pencairan. Kode berlaku 10 menit.</li>
+                <li>Hitung uang bersama warga dan pilih <strong>Tandai Sudah Diserahkan</strong> saat menyerahkan dana. Jika batal, pilih alasan agar saldo dikembalikan.</li>
             </ul>
         </article>
 

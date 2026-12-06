@@ -28,7 +28,7 @@ class RecordDepositAction
                 ->firstOrFail();
 
             $requestHash = hash('sha256', json_encode(['deposit', $residentId, $officerId, $items, $notes], JSON_THROW_ON_ERROR));
-            if ($existing = Transaction::replayRequest($requestId, $requestHash)) {
+            if ($existing = Transaction::replayRequest($requestId, $requestHash, $actor->tenant_id)) {
                 if (DepositRequest::where('transaction_id', $existing->id)->value('id') !== $depositRequestId) {
                     throw new \InvalidArgumentException('Identitas transaksi sudah digunakan untuk permintaan berbeda. Muat ulang formulir.');
                 }

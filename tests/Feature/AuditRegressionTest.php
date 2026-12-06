@@ -18,7 +18,7 @@ class AuditRegressionTest extends TestCase
     {
         $this->post('/login', ['phone' => '081999888777', 'pin' => '1234'])->assertRedirect(route('warga.dashboard'));
 
-        $this->from('/warga/profil')->post('/warga/profil/ganti-pin', ['current_pin' => '1234', 'new_pin' => '5678', 'new_pin_confirmation' => '5678'])
+        $this->from('/warga/profil')->post('/warga/profil/ganti-pin', ['current_pin' => '1234', 'new_pin' => '2468', 'new_pin_confirmation' => '2468'])
             ->assertRedirect('/warga/profil')
             ->assertSessionHas('success', 'PIN keamanan Anda berhasil diperbarui!');
 
@@ -131,7 +131,7 @@ class AuditRegressionTest extends TestCase
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-            ->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'")
+            ->assertHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'")
             ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
             ->assertHeaderMissing('Strict-Transport-Security');
     }

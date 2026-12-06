@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Notifications\ResidentActivityNotification;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ class ReverseWithdrawalAction
         abort_unless($admin->isAdmin() && $admin->tenant_id, 403);
 
         return DB::transaction(function () use ($admin, $id, $reason, $adminPassword): Transaction {
+            Tenant::query()->lockForUpdate()->findOrFail($admin->tenant_id);
             $original = Transaction::forTenant($admin->tenant_id)->where('type', 'withdrawal')->whereNull('reversal_of_id')
                 ->where('payout_status', Transaction::PAYOUT_PAID)->where('payout_channel', '!=', 'sedekah')->findOrFail($id);
             $resident = Profile::forTenant($admin->tenant_id)->where('role', 'resident')->lockForUpdate()->findOrFail($original->resident_id);

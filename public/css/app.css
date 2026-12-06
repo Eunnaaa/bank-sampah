@@ -218,6 +218,12 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .search-box input::placeholder { color: #9aa69f; }
 .search-box kbd { padding: 2px 6px; color: #8d9992; background: #f3f5f2; border: 1px solid #e2e7e2; border-radius: 5px; font-size: 11px; box-shadow: 0 1px #dce1dc; }
 .topbar-actions { display: flex; align-items: center; gap: 9px; }
+.admin-topbar-actions { gap: 14px; margin-inline-start: auto; }
+.admin-topbar-actions .profile-copy strong { max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-logout { margin: 0; flex-shrink: 0; }
+.admin-logout .secondary-button { min-height: 48px; border-color: #82948b; }
+.admin-logout .secondary-button:hover { border-color: var(--forest); }
+.admin-logout .secondary-button:focus-visible { outline-color: var(--forest); }
 .icon-button, .quiet-icon, .quiet-button {
   display: grid;
   place-items: center;

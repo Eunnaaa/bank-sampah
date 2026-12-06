@@ -7,16 +7,52 @@ use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
+use App\Services\AccountingWorkbook;
 use App\Services\PdfReportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use ZipArchive;
 
 class ReportController extends Controller
 {
     private const LEDGER_PDF_LIMIT = 1000;
+
+    public function exportWorkbook(Request $request, AccountingWorkbook $workbook): StreamedResponse|RedirectResponse
+    {
+        if (! class_exists(ZipArchive::class)) {
+            return redirect()->route('admin.reports.index')
+                ->with('error', 'Ekspor Excel memerlukan ekstensi ZIP pada server.');
+        }
+
+        $path = $request->isMethod('HEAD') ? null : $workbook->export(Tenant::findOrFail($request->user()->tenant_id));
+        $filename = 'pembukuan_bank_sampah_'.now(config('app.business_timezone'))->format('Ymd_His').'.xlsx';
+
+        return response()->streamDownload(function () use ($path): void {
+            if ($path === null) {
+                return;
+            }
+
+            $file = fopen($path, 'rb');
+            if ($file === false) {
+                throw new RuntimeException('Could not read the workbook file.');
+            }
+
+            try {
+                fpassthru($file);
+            } finally {
+                fclose($file);
+                unlink($path);
+            }
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
 
     public function index(Request $request)
     {
@@ -24,9 +60,14 @@ class ReportController extends Controller
         $period = ($request->input('period') ?: 'month');
         $type = $request->input('type');
 
-        $totalDeposit = (clone $query)->where('type', 'deposit')->sum('total_amount');
-        $totalWithdrawal = (clone $query)->where('type', 'withdrawal')->sum('total_amount');
-        $totalDepositCount = (clone $query)->where('type', 'deposit')->whereNull('reversal_of_id')->count();
+        $totals = (clone $query)->toBase()->selectRaw("
+            sum(case when type = 'deposit' then total_amount end) as deposited,
+            sum(case when type = 'withdrawal' then total_amount end) as withdrawn,
+            count(case when type = 'deposit' and reversal_of_id is null then 1 end) as deposit_count
+        ")->first();
+        $totalDeposit = $totals->deposited ?: 0;
+        $totalWithdrawal = $totals->withdrawn ?: 0;
+        $totalDepositCount = (int) $totals->deposit_count;
 
         // Rekapitulasi per komoditas (1 kueri terkelompok menggantikan 2N kueri)
         $categories = WasteCategory::forTenant(auth()->user()->tenant_id)->get();

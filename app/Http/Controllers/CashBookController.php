@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\CashEntry;
+use App\Models\Tenant;
 use App\Services\CashBookService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,7 @@ class CashBookController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $validated): void {
+            Tenant::query()->lockForUpdate()->findOrFail($request->user()->tenant_id);
             $entry = CashEntry::create($validated + ['tenant_id' => $request->user()->tenant_id, 'recorded_by' => $request->user()->id]);
 
             AuditLog::create([

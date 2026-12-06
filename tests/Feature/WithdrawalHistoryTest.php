@@ -6,7 +6,6 @@ use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Transaction;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class WithdrawalHistoryTest extends TestCase
@@ -20,6 +19,7 @@ class WithdrawalHistoryTest extends TestCase
         $pending = $this->holdWithdrawal($resident, 30000, ['channel' => 'ewallet', 'channel_label' => 'DANA (081344445555) a.n Budi Santoso']);
         $paid = $this->holdWithdrawal($resident, 20000);
         $cancelled = $this->holdWithdrawal($resident, 10000);
+        $this->actingAs($admin);
         $this->post(route('admin.withdrawals.resolve', $paid), ['status' => 'paid'])->assertSessionHasNoErrors();
         $this->post(route('admin.withdrawals.resolve', $cancelled), ['status' => 'cancelled', 'reason' => 'Rekening tujuan salah ketik'])
             ->assertSessionHasNoErrors();
@@ -47,7 +47,7 @@ class WithdrawalHistoryTest extends TestCase
         $resident->update(['balance' => 5000]);
         $payout = $this->holdWithdrawal($resident, 2000);
 
-        $this->post(route('admin.withdrawals.resolve', $payout), ['status' => 'cancelled', 'reason' => ' '])
+        $this->actingAs($this->admin())->post(route('admin.withdrawals.resolve', $payout), ['status' => 'cancelled', 'reason' => ' '])
             ->assertSessionHasErrors(['reason' => 'Tulis alasan pembatalan agar warga tahu penyebabnya.']);
 
         $this->assertSame(Transaction::PAYOUT_PENDING, $payout->fresh()->payout_status);
@@ -85,20 +85,14 @@ class WithdrawalHistoryTest extends TestCase
      */
     private function holdWithdrawal(Profile $resident, int $amount, array $channel = []): Transaction
     {
-        $code = Str::upper(Str::random(12));
-        $resident->withdrawal_approval = [
-            'code_hash' => hash('sha256', $code), 'amount' => $amount,
-            'approved_at' => now()->toIso8601String(), 'expires_at' => now()->addMinutes(10)->toIso8601String(),
-        ] + $channel;
-        $resident->save();
-        $existing = Transaction::pluck('id');
+        $resident->decrement('balance', $amount);
 
-        $this->actingAs($this->admin())->post(route('admin.residents.withdraw'), [
-            'request_id' => (string) Str::uuid(), 'resident_id' => $resident->id, 'amount' => $amount,
-            'authorization_code' => $code, 'admin_password' => 'admin123456',
-        ])->assertRedirect(route('admin.withdrawals.index'));
-
-        return Transaction::whereKeyNot($existing)->sole();
+        return $resident->transactions()->create([
+            'type' => 'withdrawal', 'total_amount' => $amount, 'balance_after' => $resident->balance,
+            'officer_id' => $this->admin()->id, 'resident_approved_at' => now(),
+            'payout_status' => Transaction::PAYOUT_PENDING, 'payout_channel' => $channel['channel'] ?? 'tunai',
+            'payout_destination' => $channel['channel_label'] ?? null,
+        ]);
     }
 
     /**

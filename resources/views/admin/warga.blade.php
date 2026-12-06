@@ -3,15 +3,12 @@
 @section('admin_content')
 <div class="residents-page" x-data="{
     showAddModal: false,
-    showWithdrawModal: false,
     showEditModal: false,
     showResetPinModal: false,
     showHistoryModal: false,
     showKeyModal: false,
     keyForm: { id: '', resident_name: '', has_key: false },
     selectedResident: null,
-    withdrawAmount: '',
-    withdrawSubmitting: false,
     editForm: {
         id: '',
         full_name: '',
@@ -26,13 +23,6 @@
     },
     historyData: null,
     isLoadingHistory: false,
-
-    openWithdraw(res) {
-        this.selectedResident = res;
-        this.withdrawAmount = '';
-        this.withdrawSubmitting = false;
-        this.showWithdrawModal = true;
-    },
 
     openEdit(res) {
         this.editForm = {
@@ -210,10 +200,6 @@
                             </button>
 
                             @can('admin-only')
-                            <button type="button" class="secondary-button" @click="openWithdraw({{ Js::from($res) }})" :disabled="{{ $res->balance <= 0 ? 'true' : 'false' }}" style="padding: 4px 8px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;" title="Cairkan Dana Tabungan">
-                                <x-icon name="dollar-sign" size="13" /> Cairkan
-                            </button>
-
                             <button type="button" class="btn-outline-small" @click="openEdit({{ Js::from($res) }})" style="padding: 4px 8px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;" title="Edit Data Warga">
                                 <x-icon name="edit" size="13" /> Edit
                             </button>
@@ -425,55 +411,6 @@
         </div>
     </dialog>
     @endcan
-
-    <!-- Modal Pencairan Saldo -->
-    <dialog class="overlay modal-overlay" x-dialog="showWithdrawModal" aria-labelledby="withdraw-modal-title">
-        <div class="modal-card">
-            <div class="modal-head">
-                <h3 id="withdraw-modal-title">Pencairan Saldo Tabungan Warga</h3>
-                <button type="button" class="modal-close" aria-label="Tutup" @click="showWithdrawModal = false">&times;</button>
-            </div>
-            <form action="{{ route('admin.residents.withdraw') }}" method="POST" @submit="if (withdrawSubmitting) { $event.preventDefault(); } else { withdrawSubmitting = true; }">
-                @csrf
-                <input type="hidden" name="resident_id" :value="selectedResident?.id">
-                <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
-                <div style="background: #f1f8e9; padding: 12px; border-radius: 8px; margin-bottom: 14px; font-size: 0.9rem;">
-                    <strong>Nasabah:</strong> <span x-text="selectedResident?.full_name"></span><br>
-                    <strong>Saldo Saat Ini:</strong> <span style="font-weight: 700; color: #1b5e20;" x-text="'Rp ' + Number(selectedResident?.balance || 0).toLocaleString('id-ID')"></span>
-                </div>
-                <div class="form-group">
-                    <label for="withdraw-modal-amount">Nominal Pencairan (Rp)</label>
-                    <input autofocus id="withdraw-modal-amount"
-                        type="number"
-                        name="amount"
-                        min="1"
-                        :max="selectedResident?.balance || 0"
-                        class="calc-input"
-                        x-model="withdrawAmount"
-                        placeholder="Contoh: 50000"
-                        required
-                    >
-                </div>
-                <div class="form-group" style="margin-top: 10px;">
-                    <label for="withdrawal-authorization">Kode Persetujuan Warga</label>
-                    <input id="withdrawal-authorization" type="text" name="authorization_code" class="calc-input" minlength="12" maxlength="12" autocomplete="off" aria-describedby="withdrawal-help" required>
-                    <p id="withdrawal-help">Warga membuat kode di menu Pencairan sesuai metode yang dipilih (Tunai, Transfer Bank, atau E-Wallet). Berlaku 10 menit, sekali pakai. Verifikasi data penerima sebelum memproses.</p>
-                </div>
-                <div class="form-group" style="margin-top: 10px;">
-                    <label for="withdrawal-password">Konfirmasi Kata Sandi Admin</label>
-                    <input id="withdrawal-password" type="password" name="admin_password" class="calc-input" autocomplete="current-password" required>
-                </div>
-                <div class="form-group" style="margin-top: 10px;">
-                    <label for="withdraw-modal-notes">Catatan Penarikan</label>
-                    <input id="withdraw-modal-notes" type="text" name="notes" class="calc-input" placeholder="Pencairan tabungan rutin">
-                </div>
-                <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
-                    <button type="button" class="secondary-button" @click="showWithdrawModal = false">Batal</button>
-                    <button type="submit" class="primary-button" :disabled="withdrawSubmitting" style="background: #c62828; border-color: #c62828;">Tahan Saldo untuk Penyaluran</button>
-                </div>
-            </form>
-        </div>
-    </dialog>
 
     <!-- Modal Buku Mutasi / Riwayat Nasabah -->
     <dialog class="overlay modal-overlay" x-dialog="showHistoryModal" aria-labelledby="history-modal-title">

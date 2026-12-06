@@ -19,7 +19,12 @@ class EnsureCredentialsAreCurrent
     {
         $profileId = Auth::id() ?? $request->session()->get('resident_id');
         if ($profileId) {
+            // Query ini selalu fresh per request. Instance-nya dibagikan lewat
+            // request attributes agar middleware rute tidak mengulang query yang sama.
             $profile = Profile::find($profileId);
+            if ($profile) {
+                $request->attributes->set('credential_profile', $profile);
+            }
             if (! $profile || $profile->session_version !== $request->session()->get('session_version')) {
                 Auth::logout();
                 $request->session()->invalidate();

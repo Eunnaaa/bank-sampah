@@ -6,6 +6,7 @@ use App\Actions\ActivateResidentAction;
 use App\Actions\RegisterResidentAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Rules\StrongPin;
 use App\Services\PinLockout;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -176,7 +177,7 @@ class AuthController extends Controller
 
     public function register(Request $request, ActivateResidentAction $activateResident, RegisterResidentAction $registerResident): RedirectResponse
     {
-        $pinRules = ['pin' => 'required|digits:4|confirmed'];
+        $pinRules = ['pin' => ['required', 'digits:4', 'confirmed', new StrongPin]];
         $pinMessages = [
             'pin.required' => 'Buat PIN 4 digit untuk akun Anda.',
             'pin.digits' => 'PIN harus terdiri dari 4 digit angka.',

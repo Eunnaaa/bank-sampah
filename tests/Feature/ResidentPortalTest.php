@@ -221,13 +221,13 @@ class ResidentPortalTest extends TestCase
         $response = $this->withSession(['resident_id' => $this->resident->id])
             ->post('/warga/profil/ganti-pin', [
                 'current_pin' => '4321',
-                'new_pin' => '9876',
-                'new_pin_confirmation' => '9876',
+                'new_pin' => '2468',
+                'new_pin_confirmation' => '2468',
             ]);
 
         $response->assertSessionHas('success');
         $this->resident->refresh();
-        $this->assertTrue(Hash::check('9876', $this->resident->pin_hash));
+        $this->assertTrue(Hash::check('2468', $this->resident->pin_hash));
     }
 
     public function test_resident_can_view_transaction_receipt_json(): void
@@ -267,8 +267,8 @@ class ResidentPortalTest extends TestCase
         $response = $this->withSession(['resident_id' => $this->resident->id])
             ->post('/warga/profil/ganti-pin', [
                 'current_pin' => '0000', // salah
-                'new_pin' => '9876',
-                'new_pin_confirmation' => '9876',
+                'new_pin' => '2468',
+                'new_pin_confirmation' => '2468',
             ]);
 
         $response->assertSessionHas('error');

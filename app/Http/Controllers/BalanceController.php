@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Profile;
+use App\Rules\StrongPin;
 use App\Services\PinLockout;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,7 +69,7 @@ class BalanceController extends Controller
             $request->validate([
                 'resident_id' => 'required|uuid',
                 'current_pin' => 'required|digits:4',
-                'new_pin' => 'required|digits:4|different:current_pin',
+                'new_pin' => ['required', 'digits:4', 'different:current_pin', 'confirmed', new StrongPin],
             ]);
 
             $resident = Profile::where('id', $request->resident_id)->where('role', 'resident')->active()->lockForUpdate()->firstOrFail();

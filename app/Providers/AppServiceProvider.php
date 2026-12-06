@@ -39,7 +39,7 @@ class AppServiceProvider extends ServiceProvider
                 $account = $text($request->input('resident_id'));
             } elseif ($request->route()->getActionMethod() === 'register' && is_string($token = $request->input('token')) && $token !== '') {
                 $account = 'invitation:'.hash('sha256', $token);
-            } elseif ($request->routeIs('admin.password.update') || in_array($request->route()->getActionMethod(), ['changePin', 'authorizeWithdrawal', 'updateProfile', 'deactivate', 'anonymize', 'issueWithdrawalKey', 'donate'], true)) {
+            } elseif ($request->routeIs('admin.password.update') || in_array($request->route()->getActionMethod(), ['changePin', 'requestWithdrawal', 'authorizeWithdrawal', 'updateProfile', 'deactivate', 'anonymize', 'issueWithdrawalKey', 'donate'], true)) {
                 $account = (string) ($request->user()?->id ?? $request->session()->get('resident_id', ''));
             }
 

@@ -6,144 +6,75 @@
         <div>
             <span class="section-label">PENCAIRAN TABUNGAN</span>
             <h1>Pencairan Saldo</h1>
-            <p>Buat kode persetujuan untuk pengurus RT, lalu pantau sampai dana diserahkan kepada Anda.</p>
+            <p>Ajukan pencairan dan ambil uang tunai di Pos RT setelah disetujui pengurus.</p>
         </div>
     </div>
 
     <div class="withdrawal-split-grid">
         <div style="display: flex; flex-direction: column; gap: 20px;">
-            <section class="warga-profile-card" aria-labelledby="withdrawal-title" style="background: #ffffff; border: 1px solid #dce6df; border-radius: 18px; padding: 22px;" x-data="{ channel: {{ Js::from(old('channel', 'tunai')) }} }">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                    <h3 id="withdrawal-title" style="margin: 0; font-size: 1.15rem; color: #10382d; font-weight: 700;">Persetujuan Penarikan Saldo</h3>
-                    <span style="background: #e8f5e9; color: #166534; font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">
-                        Saldo: Rp {{ number_format($resident->balance, 0, ',', '.') }}
-                    </span>
-                </div>
-                <p style="font-size: 0.88rem; color: #64748b; margin-top: 0; margin-bottom: 16px;">
-                    Pilih metode dan nominal, lalu verifikasi dengan PIN dan kunci pencairan Anda. Berikan kode persetujuan yang terbit kepada bendahara RT.
-                </p>
+            <section class="warga-profile-card" aria-labelledby="withdrawal-title" style="background: #fff; border: 1px solid #dce6df; border-radius: 18px; padding: 22px;">
+                <h2 id="withdrawal-title">{{ $activePayout?->payoutStatusLabel() ?? 'Ajukan Pencairan Tunai' }}</h2>
+                <p>Saldo tersedia <strong>Rp {{ number_format($resident->balance, 0, ',', '.') }}</strong></p>
 
-                @if(session('withdrawal_code'))
-                    <div class="alert alert-success" role="status" style="border-left: 4px solid #16a34a; background: #f0fdf4; padding: 16px; border-radius: 12px; margin-bottom: 18px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                            <span style="font-weight: 700; color: #166534;">Otorisasi Berhasil Diterbitkan</span>
-                            <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;">Aktif 10 Menit</span>
-                        </div>
-                        <p style="margin: 4px 0;">Anda menyetujui pencairan <strong>Rp {{ number_format(session('withdrawal_amount'), 0, ',', '.') }}</strong>.</p>
-                        @if(session('withdrawal_channel_label'))
-                            <p style="margin: 4px 0; color: #166534; font-size: 0.88rem;">Metode: <strong>{{ session('withdrawal_channel_label') }}</strong></p>
-                        @endif
-                        <div style="margin: 12px 0; background: #ffffff; border: 2px dashed #86efac; border-radius: 10px; padding: 12px; text-align: center;">
-                            <small style="color: #64748b; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 4px;">Kode Otorisasi (Tunjukkan ke Pengurus)</small>
-                            <span style="font-family: monospace; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.15em; color: #15803d; user-select: all;">{{ session('withdrawal_code') }}</span>
-                            <p style="margin: 4px 0 0; font-size: 0.8rem; color: #64748b;">Kode: <strong>{{ session('withdrawal_code') }}</strong></p>
-                        </div>
-                        <p style="margin: 0 0 10px; font-size: 0.82rem; color: #15803d;">Berlaku 10 menit, sekali pakai. Kode baru membatalkan kode sebelumnya.</p>
-                        @include('warga.partials.revoke-withdrawal-approval')
-                    </div>
-                @elseif($activeApproval)
-                    <div class="alert" role="status" style="border-left: 4px solid #d89c33; background: #fdf3dc; color: #7a4b0c; padding: 14px 16px; border-radius: 12px; margin-bottom: 18px;">
-                        <strong style="display: block; margin-bottom: 4px;">Kode persetujuan aktif</strong>
-                        <p style="margin: 0 0 10px;">Rp {{ number_format($activeApproval['amount'], 0, ',', '.') }} · {{ $activeApproval['channel'] }} · berlaku sampai pukul {{ $activeApproval['expires_at']->format('H:i') }} WIB. Batalkan jika Anda tidak jadi mencairkan atau kode diketahui orang lain.</p>
-                        @include('warga.partials.revoke-withdrawal-approval')
-                    </div>
+                @if($errors->any())
+                    <ul class="alert alert-danger" role="alert">
+                        @foreach($errors->all() as $message)
+                            <li>{{ $message }}</li>
+                        @endforeach
+                    </ul>
                 @endif
 
-                @if($resident->withdrawal_key_hash)
-                <form action="{{ route('warga.withdrawals.authorize') }}" method="POST" aria-labelledby="withdrawal-title">
-                    @csrf
-
-                    <!-- Pilihan Jalur Pencairan -->
-                    <div class="form-group" style="margin-bottom: 14px;">
-                        <div id="channel-label" style="font-weight: 600; font-size: 0.88rem; margin-bottom: 8px; display: block; color: #10382d;">Metode Penyaluran Dana</div>
-                        <div role="group" aria-labelledby="channel-label" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
-                            <button type="button" 
-                                @click="channel = 'tunai'" 
-                                :aria-pressed="(channel === 'tunai').toString()"
-                                :style="channel === 'tunai' ? 'background: #173f35; color: #ffffff; border-color: #173f35; font-weight: 700;' : 'background: #f8fafc; color: #475569; border-color: #cbd5e1;'"
-                                style="border: 1px solid; border-radius: 10px; padding: 10px 6px; font-size: 0.82rem; cursor: pointer; text-align: center; transition: all 0.2s;">
-                                💵 Tunai Posko
-                            </button>
-                            <button type="button" 
-                                @click="channel = 'transfer_bank'" 
-                                :aria-pressed="(channel === 'transfer_bank').toString()"
-                                :style="channel === 'transfer_bank' ? 'background: #173f35; color: #ffffff; border-color: #173f35; font-weight: 700;' : 'background: #f8fafc; color: #475569; border-color: #cbd5e1;'"
-                                style="border: 1px solid; border-radius: 10px; padding: 10px 6px; font-size: 0.82rem; cursor: pointer; text-align: center; transition: all 0.2s;">
-                                🏦 Transfer Bank
-                            </button>
-                            <button type="button" 
-                                @click="channel = 'ewallet'" 
-                                :aria-pressed="(channel === 'ewallet').toString()"
-                                :style="channel === 'ewallet' ? 'background: #173f35; color: #ffffff; border-color: #173f35; font-weight: 700;' : 'background: #f8fafc; color: #475569; border-color: #cbd5e1;'"
-                                style="border: 1px solid; border-radius: 10px; padding: 10px 6px; font-size: 0.82rem; cursor: pointer; text-align: center; transition: all 0.2s;">
-                                📱 E-Wallet
-                            </button>
-                        </div>
-                        <input type="hidden" name="channel" :value="channel">
-                    </div>
-
-                    <!-- Input Detail Transfer Bank -->
-                    <div x-show="channel === 'transfer_bank'" x-cloak style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;">
+                @if($activePayout)
+                    <p><strong>Rp {{ number_format($activePayout->total_amount, 0, ',', '.') }}</strong> · {{ $activePayout->withdrawalChannelLabel() }}</p>
+                    @if($activePayout->payout_approved_at)
+                        <p>Saldo sebesar nominal di atas ditahan. Bawa identitas ke Pos RT pada jam layanan.</p>
+                        @if($pickupCode)
+                            <div class="alert alert-success" role="status">
+                                <p>Tunjukkan kode ambil ini kepada pengurus di Pos RT. Kode hanya berlaku sekali selama 10 menit.</p>
+                                <strong style="font: 700 1.25rem monospace; overflow-wrap: anywhere;">{{ $pickupCode }}</strong>
+                            </div>
+                        @elseif($hasActiveCode)
+                            <p>Anda masih punya kode ambil aktif. Membuat kode baru menggantikan kode sebelumnya.</p>
+                        @endif
+                        @if($hasActiveCode)
+                            @include('warga.partials.revoke-withdrawal-approval')
+                        @endif
+                        @if($resident->withdrawal_key_hash && ! $pickupCode)
+                            <form method="POST" action="{{ route('warga.withdrawals.authorize') }}" aria-labelledby="withdrawal-title" style="margin-top: 16px;">
+                                @csrf
+                                <div class="form-group">
+                                    <label for="withdrawal-pin">PIN 4 digit</label>
+                                    <input id="withdrawal-pin" name="current_pin" type="password" class="calc-input" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+                                </div>
+                                <div class="form-group" style="margin-top: 12px;">
+                                    <label for="withdrawal-key">Kunci pencairan</label>
+                                    <input id="withdrawal-key" name="withdrawal_key" type="password" class="calc-input" minlength="32" maxlength="32" autocomplete="off" required>
+                                </div>
+                                <button type="submit" class="primary-button" style="margin-top: 16px;">Buat Kode Ambil</button>
+                            </form>
+                        @elseif(! $resident->withdrawal_key_hash)
+                            <p>Temui petugas dengan membawa identitas untuk mendapatkan kunci pencairan.</p>
+                        @endif
+                    @elseif($activePayout->payout_status === \App\Models\Transaction::PAYOUT_REQUESTED)
+                        <p>Pengurus akan memeriksa pengajuan Anda. Saldo ditahan setelah pengajuan disetujui.</p>
+                    @else
+                        <p>Saldo sudah ditahan. Hubungi pengurus untuk menyelesaikan penyaluran ini.</p>
+                    @endif
+                @elseif($resident->balance > 0)
+                    <form method="POST" action="{{ route('warga.withdrawals.store') }}" aria-labelledby="withdrawal-title">
+                        @csrf
                         <div class="form-group">
-                            <label for="bank-provider" style="font-size: 0.82rem; font-weight: 600; color: #334155;">Pilih Bank Tujuan</label>
-                            <select id="bank-provider" name="provider" class="calc-select" style="height: 44px; width: 100%;" :disabled="channel !== 'transfer_bank'" :required="channel === 'transfer_bank'">
-                                <option value="">-- Pilih Bank --</option>
-                                @foreach($banks ?? \App\Services\DisbursementService::BANKS as $code => $bankName)
-                                    <option value="{{ $code }}" {{ old('provider') === $code ? 'selected' : '' }}>{{ $bankName }}</option>
-                                @endforeach
-                            </select>
+                            <label for="withdrawal-amount">Nominal (Rp)</label>
+                            <input id="withdrawal-amount" name="amount" type="number" class="calc-input" min="1" max="{{ $resident->balance }}" step="1" value="{{ old('amount') }}" required>
                         </div>
-                        <div class="form-group">
-                            <label for="bank-account-number" style="font-size: 0.82rem; font-weight: 600; color: #334155;">Nomor Rekening Bank</label>
-                            <input id="bank-account-number" type="text" name="account_number" class="calc-input" value="{{ old('account_number') }}" placeholder="Contoh: 1234567890" :disabled="channel !== 'transfer_bank'" :required="channel === 'transfer_bank'">
+                        <div class="form-group" style="margin-top: 12px;">
+                            <label for="request-pin">PIN 4 digit</label>
+                            <input id="request-pin" name="current_pin" type="password" class="calc-input" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
                         </div>
-                        <div class="form-group">
-                            <label for="bank-account-holder" style="font-size: 0.82rem; font-weight: 600; color: #334155;">Nama Pemilik Rekening</label>
-                            <input id="bank-account-holder" type="text" name="account_holder" class="calc-input" value="{{ old('account_holder', $resident->full_name) }}" placeholder="Nama sesuai buku tabungan" :disabled="channel !== 'transfer_bank'" :required="channel === 'transfer_bank'">
-                        </div>
-                    </div>
-
-                    <!-- Input Detail E-Wallet -->
-                    <div x-show="channel === 'ewallet'" x-cloak style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;">
-                        <div class="form-group">
-                            <label for="ewallet-provider" style="font-size: 0.82rem; font-weight: 600; color: #334155;">Pilih Dompet Digital</label>
-                            <select id="ewallet-provider" name="provider" class="calc-select" style="height: 44px; width: 100%;" :disabled="channel !== 'ewallet'" :required="channel === 'ewallet'">
-                                <option value="">-- Pilih E-Wallet --</option>
-                                @foreach($ewallets ?? \App\Services\DisbursementService::EWALLETS as $code => $walletName)
-                                    <option value="{{ $code }}" {{ old('provider') === $code ? 'selected' : '' }}>{{ $walletName }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="ewallet-account-number" style="font-size: 0.82rem; font-weight: 600; color: #334155;">Nomor HP / Akun E-Wallet</label>
-                            <input id="ewallet-account-number" type="text" name="account_number" class="calc-input" value="{{ old('account_number', $resident->phone_number) }}" placeholder="Contoh: 081234567890" :disabled="channel !== 'ewallet'" :required="channel === 'ewallet'">
-                        </div>
-                        <div class="form-group">
-                            <label for="ewallet-account-holder" style="font-size: 0.82rem; font-weight: 600; color: #334155;">Nama Pemilik Akun E-Wallet</label>
-                            <input id="ewallet-account-holder" type="text" name="account_holder" class="calc-input" value="{{ old('account_holder', $resident->full_name) }}" placeholder="Nama sesuai akun e-wallet" :disabled="channel !== 'ewallet'" :required="channel === 'ewallet'">
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="withdrawal-amount">Nominal Penarikan (Rp)</label>
-                        <input id="withdrawal-amount" type="number" name="amount" class="calc-input" min="1" max="{{ $resident->balance }}" step="1" placeholder="Maks. {{ number_format($resident->balance, 0, ',', '.') }}" required>
-                        @error('amount')<p role="alert" style="color: #dc2626; font-size: 0.82rem; margin-top: 4px;">{{ $message }}</p>@enderror
-                    </div>
-                    <div class="form-group" style="margin-top: 12px;">
-                        <label for="withdrawal-pin">Konfirmasi PIN 4-Digit Anda</label>
-                        <input id="withdrawal-pin" type="password" name="current_pin" class="calc-input" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" placeholder="••••" autocomplete="off" required>
-                        @error('current_pin')<p role="alert" style="color: #dc2626; font-size: 0.82rem; margin-top: 4px;">{{ $message }}</p>@enderror
-                    </div>
-                    <div class="form-group" style="margin-top: 12px;">
-                        <label for="withdrawal-key">Kunci Pencairan</label>
-                        <input id="withdrawal-key" name="withdrawal_key" type="password" class="calc-input" autocomplete="current-password" minlength="32" maxlength="32" aria-describedby="withdrawal-key-hint @error('withdrawal_key') withdrawal-key-error @enderror" @error('withdrawal_key') aria-invalid="true" @enderror required>
-                        <small id="withdrawal-key-hint">Gunakan kunci 32 karakter yang diberikan petugas RT setelah memeriksa identitas Anda.</small>
-                        @error('withdrawal_key')<p id="withdrawal-key-error" role="alert" style="color: #dc2626;">{{ $message }}</p>@enderror
-                    </div>
-                    <button type="submit" class="primary-button" style="margin-top: 16px; width: 100%;">Setujui Nominal &amp; Buat Kode</button>
-                </form>
+                        <button type="submit" class="primary-button" style="margin-top: 16px;">Kirim Pengajuan</button>
+                    </form>
                 @else
-                        <p style="margin: 0;">Formulir pencairan muncul setelah Anda memiliki kunci pencairan. Lihat kartu Kunci Pencairan untuk caranya.</p>
+                    <p>Saldo Anda belum tersedia untuk dicairkan.</p>
                 @endif
             </section>
         </div>
@@ -217,6 +148,7 @@
                 <h3 id="withdrawal-history-title" style="margin: 0 0 12px; font-size: 1.05rem; color: #10382d;">Riwayat Pencairan</h3>
                 @forelse($withdrawals as $withdrawal)
                     @php($cancelled = $withdrawal->payout_status === \App\Models\Transaction::PAYOUT_CANCELLED)
+                    @php($rejected = $withdrawal->payout_status === \App\Models\Transaction::PAYOUT_REJECTED)
                     @php($pending = $withdrawal->payout_status === \App\Models\Transaction::PAYOUT_PENDING)
                     <div style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #e5e9e5;">
                         <div>
@@ -228,13 +160,15 @@
                                     Dibatalkan{{ $withdrawal->payout_cancelled_at ? ' '.$withdrawal->payout_cancelled_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') : '' }}. Saldo sudah dikembalikan.
                                     Alasan: {{ $withdrawal->payout_cancellation_reason ?? 'tidak dicatat' }}
                                 </small>
+                            @elseif($rejected)
+                                <small style="display: block; color: #8f2d1c;">{{ $withdrawal->payout_cancellation_reason }}</small>
                             @elseif($pending)
                                 <small style="display: block; color: #7a4b0c;">Saldo ditahan sampai pengurus menyerahkan dana.</small>
                             @elseif($withdrawal->payout_paid_at)
                                 <small style="display: block; color: #1f6b4a;">Dana diserahkan {{ $withdrawal->payout_paid_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}</small>
                             @endif
                         </div>
-                        <span style="align-self: flex-start; white-space: nowrap; font-size: 0.75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; {{ $cancelled ? 'color: #8f2d1c; background: #fbe9e4;' : ($pending ? 'color: #7a4b0c; background: #fdf3dc;' : 'color: #1f6b4a; background: #e7f5ec;') }}">{{ $withdrawal->payoutStatusLabel() }}</span>
+                        <span style="align-self: flex-start; white-space: nowrap; font-size: 0.75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; {{ ($cancelled || $rejected) ? 'color: #8f2d1c; background: #fbe9e4;' : ($pending ? 'color: #7a4b0c; background: #fdf3dc;' : 'color: #1f6b4a; background: #e7f5ec;') }}">{{ $withdrawal->payoutStatusLabel() }}</span>
                     </div>
                 @empty
                     <p style="margin: 0; color: #5d6b63;">Belum ada pencairan.</p>

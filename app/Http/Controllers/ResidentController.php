@@ -350,11 +350,12 @@ class ResidentController extends Controller
         $validated = $request->validate([
             'status' => ['required', 'in:paid,cancelled'],
             'reason' => ['required_if:status,cancelled', 'nullable', 'string', 'max:255'],
+            'authorization_code' => ['nullable', 'string', 'size:12', 'alpha_num:ascii'],
         ], [
             'reason.required_if' => 'Tulis alasan pembatalan agar warga tahu penyebabnya.',
             'reason.max' => 'Alasan pembatalan maksimal 255 karakter.',
         ]);
-        $transaction = $action->execute($request->user(), $id, $validated['status'], $validated['reason'] ?? null);
+        $transaction = $action->execute($request->user(), $id, $validated['status'], $validated['reason'] ?? null, $validated['authorization_code'] ?? null);
 
         return $transaction->payout_status === Transaction::PAYOUT_PAID
             ? back()->with('success', 'Penyaluran dana terkonfirmasi.')->with('withdrawal_receipt', $transaction->receiptData())

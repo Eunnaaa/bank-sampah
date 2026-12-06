@@ -7,10 +7,9 @@ use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\Transaction;
-use App\Models\TransactionItem;
-use App\Models\WasteCategory;
+use App\Services\DepositTrend;
 use App\Services\InventoryService;
-use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +21,7 @@ class AdminDashboardController extends Controller
         protected InventoryService $inventoryService
     ) {}
 
-    public function index(Request $request)
+    public function index(Request $request, DepositTrend $depositTrend)
     {
         $tenantId = auth()->user()->tenant_id;
         $tenant = Tenant::find($tenantId);
@@ -35,7 +34,7 @@ class AdminDashboardController extends Controller
         $totalResidents = (int) ($residentStats->count ?? 0);
         $pendingWithdrawalAmount = (int) Transaction::forTenant($tenantId)->pendingPayout()->sum('total_amount');
         $stalePayoutCount = auth()->user()->isAdmin()
-            ? Transaction::forTenant($tenantId)->pendingPayout()->where('created_at', '<', now()->subDays(2))->count()
+            ? Transaction::forTenant($tenantId)->pendingPayout()->whereRaw('coalesce(payout_approved_at, created_at) < ?', [now()->subDays(2)])->count()
             : 0;
         $totalSystemBalance = (int) ($residentStats->balance ?? 0) + $pendingWithdrawalAmount;
         $activatedPinsCount = (int) ($residentStats->activated_pins ?? 0);
@@ -60,27 +59,14 @@ class AdminDashboardController extends Controller
         $totalDepositCount = (int) ($txStats->deposit_count ?? 0);
         $totalWithdrawalCount = (int) ($txStats->withdrawal_count ?? 0);
 
-        // Komoditas Aktif & Rekapitulasi per Komoditas (1 kueri terkelompok)
-        $categories = WasteCategory::forTenant($tenantId)->where('is_active', true)->orderBy('name')->get();
-        $itemsAggregates = TransactionItem::forTenant($tenantId)
-            ->whereHas('transaction', fn ($q) => $q->where('type', 'deposit'))
-            ->groupBy('category_id')
-            ->selectRaw('category_id, sum(weight) as total_weight, sum(subtotal) as total_amount')
-            ->get()
-            ->keyBy('category_id');
-
-        $commoditiesSummary = $categories->map(function ($cat) use ($itemsAggregates) {
-            $agg = $itemsAggregates->get($cat->id);
-
-            return [
-                'id' => $cat->id,
-                'name' => $cat->name,
-                'unit' => $cat->unit,
-                'price_per_unit' => $cat->price_per_unit,
-                'total_weight' => round((float) ($agg?->total_weight ?? 0), 1),
-                'total_amount' => (int) ($agg?->total_amount ?? 0),
-            ];
-        });
+        $commoditiesSummary = $inventorySummary->where('is_active', true)->values()->map(fn (array $category): array => [
+            'id' => $category['category_id'],
+            'name' => $category['name'],
+            'unit' => $category['unit'],
+            'price_per_unit' => $category['buying_price'],
+            'total_weight' => round($category['in_weight'], 1),
+            'total_amount' => $category['in_amount'],
+        ]);
 
         // Warga & Nasabah Teratas (Leaderboard & Status)
         $topResidents = Profile::forTenant($tenantId)->where('role', 'resident')->active()
@@ -105,33 +91,16 @@ class AdminDashboardController extends Controller
             ->take(6)
             ->get();
 
-        // Data Chart Mingguan (7 Hari Terakhir - 2 kueri berindeks)
-        $timezone = config('app.business_timezone');
-        $now = Carbon::now($timezone);
-        $start7Days = $now->copy()->subDays(6)->startOfDay();
-
-        $weekDeposits = Transaction::forTenant($tenantId)->activeDeposit()
-            ->where('created_at', '>=', $start7Days->utc())
-            ->with(['items' => fn ($q) => $q->inKilograms()->select('transaction_id', 'weight')])
-            ->get(['id', 'total_amount', 'created_at']);
-
-        $dailyAmounts = [];
-        $dailyWeights = [];
-        foreach ($weekDeposits as $tx) {
-            $dayKey = $tx->created_at->timezone($timezone)->format('Y-m-d');
-            $dailyAmounts[$dayKey] = ($dailyAmounts[$dayKey] ?? 0) + $tx->total_amount;
-            $dailyWeights[$dayKey] = ($dailyWeights[$dayKey] ?? 0.0) + (float) $tx->items->sum('weight');
-        }
-
-        $chartDays = collect(range(6, 0))->map(function ($daysAgo) use ($now, $dailyAmounts, $dailyWeights) {
-            $day = $now->copy()->subDays($daysAgo);
-            $dayKey = $day->format('Y-m-d');
-            $label = $day->translatedFormat('D, d M');
+        $now = CarbonImmutable::now(config('app.business_timezone'));
+        $dailyTotals = $depositTrend->lastSevenDays(Transaction::forTenant($tenantId), $now);
+        $chartDays = collect(range(6, 0))->map(function (int $daysAgo) use ($now, $dailyTotals): array {
+            $day = $now->subDays($daysAgo);
+            $totals = $dailyTotals->get($day->toDateString());
 
             return [
-                'label' => $label,
-                'weight' => round($dailyWeights[$dayKey] ?? 0.0, 1),
-                'amount' => (int) ($dailyAmounts[$dayKey] ?? 0),
+                'label' => $day->translatedFormat('D, d M'),
+                'weight' => round((float) ($totals?->weight ?? 0), 1),
+                'amount' => (int) ($totals?->amount ?? 0),
             ];
         });
 

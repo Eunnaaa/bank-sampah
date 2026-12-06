@@ -15,11 +15,21 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transaction extends Model
 {
+    public const PAYOUT_REQUESTED = 'requested';
+
+    public const PAYOUT_REJECTED = 'rejected';
+
     public const PAYOUT_PENDING = 'pending';
 
     public const PAYOUT_PAID = 'paid';
 
     public const PAYOUT_CANCELLED = 'cancelled';
+
+    public const PAYOUT_REASONS = [
+        'cash_unavailable' => 'Kas tunai belum cukup',
+        'resident_request' => 'Dibatalkan atas permintaan warga',
+        'not_collected' => 'Dana tidak diambil',
+    ];
 
     #[Scope]
     protected function forTenant(Builder $query, string $tenantId): Builder
@@ -35,7 +45,7 @@ class Transaction extends Model
         'resident_id', 'officer_id', 'type', 'total_amount', 'notes',
         'request_id', 'request_hash', 'balance_after', 'receipt_snapshot', 'reversal_of_id',
         'resident_approved_at', 'payout_status', 'payout_channel', 'payout_destination', 'payout_paid_at',
-        'payout_resolved_by', 'payout_cancelled_at', 'payout_cancellation_reason',
+        'payout_resolved_by', 'payout_cancelled_at', 'payout_cancellation_reason', 'payout_approved_at',
     ];
 
     protected $hidden = ['request_hash', 'payout_destination', 'receipt_snapshot'];
@@ -47,6 +57,7 @@ class Transaction extends Model
         'resident_approved_at' => 'datetime',
         'payout_paid_at' => 'datetime',
         'payout_cancelled_at' => 'datetime',
+        'payout_approved_at' => 'datetime',
         'payout_destination' => 'encrypted',
     ];
 
@@ -61,6 +72,12 @@ class Transaction extends Model
     protected function pendingPayout(Builder $query): Builder
     {
         return $query->where('payout_status', self::PAYOUT_PENDING);
+    }
+
+    #[Scope]
+    protected function activePayout(Builder $query): Builder
+    {
+        return $query->whereIn('payout_status', [self::PAYOUT_REQUESTED, self::PAYOUT_PENDING]);
     }
 
     #[Scope]
@@ -121,8 +138,11 @@ class Transaction extends Model
         }
 
         return match ($this->payout_status) {
-            self::PAYOUT_PENDING => 'Menunggu Penyaluran',
+            self::PAYOUT_REQUESTED => 'Menunggu Persetujuan',
+            self::PAYOUT_PENDING => $this->payout_approved_at ? 'Siap Diambil di Pos RT' : 'Menunggu Penyaluran',
+            self::PAYOUT_REJECTED => 'Ditolak',
             self::PAYOUT_CANCELLED => 'Dibatalkan',
+            self::PAYOUT_PAID => $this->payout_approved_at ? 'Sudah Diserahkan' : 'Disalurkan',
             default => 'Disalurkan',
         };
     }
@@ -140,7 +160,7 @@ class Transaction extends Model
             default => null,
         };
 
-        return $end ? $this->created_at->diffForHumans($end, CarbonInterface::DIFF_ABSOLUTE, parts: 2) : null;
+        return $end ? ($this->payout_approved_at ?? $this->created_at)->diffForHumans($end, CarbonInterface::DIFF_ABSOLUTE, parts: 2) : null;
     }
 
     public function withdrawalChannel(): string
@@ -177,14 +197,14 @@ class Transaction extends Model
         return $query->where($column, '>=', $start->utc())->where($column, '<', $start->addDay()->utc());
     }
 
-    public static function replayRequest(?string $requestId, string $requestHash): ?self
+    public static function replayRequest(?string $requestId, string $requestHash, string $tenantId): ?self
     {
         if ($requestId === null) {
             return null;
         }
 
         $transaction = static::where('request_id', $requestId)->first();
-        if ($transaction && ! hash_equals($transaction->request_hash, $requestHash)) {
+        if ($transaction && (! hash_equals($transaction->request_hash, $requestHash) || $transaction->resident?->tenant_id !== $tenantId)) {
             throw new \InvalidArgumentException('Identitas transaksi sudah digunakan untuk permintaan berbeda. Muat ulang formulir.');
         }
 
@@ -194,7 +214,7 @@ class Transaction extends Model
     /** @return array<string, mixed> */
     public function receiptData(): array
     {
-        if ($this->payout_status === self::PAYOUT_PENDING || $this->payout_status === self::PAYOUT_CANCELLED) {
+        if ($this->payout_status !== null && $this->payout_status !== self::PAYOUT_PAID) {
             throw new \LogicException('Only posted transactions have receipts.');
         }
 

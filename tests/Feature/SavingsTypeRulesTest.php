@@ -15,21 +15,20 @@ class SavingsTypeRulesTest extends TestCase
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-01 09:00', 'Asia/Jakarta'));
         $resident = $this->resident('eid', 50000);
-        $this->issueWithdrawalKey($resident);
-        $payload = ['amount' => 10000, 'current_pin' => '1234', 'withdrawal_key' => self::WITHDRAWAL_KEY];
+        $payload = ['amount' => 10000, 'current_pin' => '1234'];
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
 
-        $this->post(route('warga.withdrawals.authorize'), $payload)
+        $this->post(route('warga.withdrawals.store'), $payload)
             ->assertSessionHasErrors(['amount' => 'Tabungan Hari Raya belum dibuka untuk dicairkan. Pengurus RT akan mengumumkan periodenya.']);
 
         $this->actingAs(Profile::where('role', 'admin')->firstOrFail())->put(route('admin.withdrawals.limits'), [
             'eid_withdrawal_opens_on' => '2026-12-05', 'eid_withdrawal_closes_on' => '2026-12-20',
         ])->assertSessionHasNoErrors();
-        $this->actingAs($resident)->post(route('warga.withdrawals.authorize'), $payload)
+        $this->actingAs($resident)->post(route('warga.withdrawals.store'), $payload)
             ->assertSessionHasErrors(['amount' => 'Tabungan Hari Raya hanya dapat dicairkan pada 05 Des 2026 s.d. 20 Des 2026.']);
 
         $this->travelTo(CarbonImmutable::parse('2026-12-06 09:00', 'Asia/Jakarta'));
-        $this->post(route('warga.withdrawals.authorize'), $payload)->assertSessionHasNoErrors()->assertSessionHas('withdrawal_code');
+        $this->post(route('warga.withdrawals.store'), $payload)->assertSessionHasNoErrors()->assertSessionHas('success');
     }
 
     public function test_admin_hold_rejects_an_eid_withdrawal_after_the_window_closes(): void

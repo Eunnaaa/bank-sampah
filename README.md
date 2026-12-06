@@ -37,9 +37,9 @@ Petugas memverifikasi identitas warga secara langsung, lalu menerbitkan kunci pe
 
 Untuk RT yang belum memiliki petugas, operator dengan akses terminal dapat menjalankan `php artisan bank-sampah:issue-withdrawal-key UUID_WARGA`.
 
-Pengurus memproses pencairan di menu Pencairan: menyalurkan atau membatalkan dana yang ditahan (pembatalan wajib disertai alasan yang terlihat oleh warga), menelusuri riwayat, dan mengatur nominal minimum serta batas harian per warga.
+Warga mengisi nominal dan PIN di menu Pencairan untuk mengajukan uang tunai. Pengurus memeriksa saldo dan kas tersedia, lalu menyetujui pengajuan untuk menahan saldo. Warga mengambil uang di Pos RT saat jam layanan. Di pos, warga membuat kode ambil dengan PIN dan kunci pencairan, lalu menunjukkan kode dan identitas kepada pengurus. Pengurus mencatat penyerahan uang untuk menerbitkan bukti. Pengurus memilih alasan jika menolak atau membatalkan pengajuan. Pembatalan dana yang sudah ditahan mengembalikan saldo warga.
 
-Jalankan `php artisan schedule:run` setiap menit melalui penjadwal server agar persetujuan kedaluwarsa dibersihkan. Saat memperbarui instalasi lama, migrasi membatalkan kode persetujuan yang belum dipakai. Pencairan yang sudah dicatat tetap dapat ditinjau di panel pengurus.
+Jalankan `php artisan schedule:run` setiap menit melalui penjadwal server agar kode ambil kedaluwarsa dibersihkan. Pencairan transfer dan dompet digital yang sudah ditahan sebelum peralihan dapat diselesaikan atau dibatalkan dari panel pengurus.
 
 ## Cadangan data
 

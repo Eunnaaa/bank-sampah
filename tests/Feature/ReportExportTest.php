@@ -2,11 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Actions\RecordDepositAction;
+use App\Models\CashEntry;
+use App\Models\OfftakerSale;
 use App\Models\Profile;
+use App\Models\StockAdjustment;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use App\Services\AccountingWorkbook;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
+use SimpleXMLElement;
 use Tests\TestCase;
+use ZipArchive;
 
 class ReportExportTest extends TestCase
 {
@@ -21,10 +29,108 @@ class ReportExportTest extends TestCase
 
     public function test_guest_is_redirected_from_export_routes(): void
     {
+        $this->assertStringEndsWith('/admin/laporan/pembukuan.xlsx', route('admin.reports.export-excel', [], false));
+        $this->get(route('admin.reports.export-excel'))->assertRedirect(route('login'));
         $this->get('/admin/laporan/export-csv')->assertRedirect(route('login'));
         $this->get('/admin/laporan/export-ledger')->assertRedirect(route('login'));
         $this->get('/admin/laporan/export-pdf')->assertRedirect(route('login'));
         $this->get('/admin/laporan/export-ledger-pdf')->assertRedirect(route('login'));
+    }
+
+    public function test_excel_head_request_does_not_generate_a_workbook(): void
+    {
+        $this->mock(AccountingWorkbook::class)->shouldNotReceive('export');
+
+        $this->actingAs($this->admin)->head(route('admin.reports.export-excel'))
+            ->assertNoContent(200)
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+
+    #[TestWith(['admin'])]
+    #[TestWith(['officer'])]
+    public function test_excel_workbook_reconciles_tenant_accounts_and_keeps_user_text_out_of_formulas(string $role): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $category = WasteCategory::forTenant($this->admin->tenant_id)->where('unit', 'kg')->firstOrFail();
+        $notes = '=1+1 <&';
+        $deposit = app(RecordDepositAction::class)->execute($resident->id, $this->admin->id, [
+            ['category_id' => $category->id, 'weight' => 5],
+        ], $notes);
+        $pending = $this->approvedCashWithdrawal($resident->fresh(), 1000);
+        $other = Profile::factory()->create(['full_name' => 'Warga RT Lain', 'balance' => 90000]);
+        $other->transactions()->create(['type' => 'deposit', 'total_amount' => 90000]);
+        CashEntry::create([
+            'tenant_id' => $this->admin->tenant_id, 'recorded_by' => $this->admin->id, 'direction' => 'income',
+            'category' => 'modal', 'amount' => 5000, 'entry_date' => today(),
+        ]);
+        $sale = OfftakerSale::create([
+            'tenant_id' => $this->admin->tenant_id, 'officer_id' => $this->admin->id, 'buyer_name' => 'Pengepul Uji',
+            'sale_date' => today(), 'total_weight' => 1, 'total_revenue' => 7000, 'total_cost' => $category->price_per_unit,
+            'gross_profit' => 7000 - $category->price_per_unit,
+        ]);
+        $sale->items()->create([
+            'category_id' => $category->id, 'weight' => 1, 'selling_price_per_unit' => 7000,
+            'buying_price_per_unit' => $category->price_per_unit, 'subtotal' => 7000,
+            'cost_subtotal' => $category->price_per_unit, 'profit_subtotal' => 7000 - $category->price_per_unit,
+        ]);
+        StockAdjustment::create([
+            'tenant_id' => $this->admin->tenant_id, 'category_id' => $category->id, 'officer_id' => $this->admin->id,
+            'system_weight' => 4, 'counted_weight' => 3.5, 'weight' => -0.5, 'cost_value' => 500, 'reason' => 'Susut uji',
+        ]);
+
+        $staff = Profile::forTenant($resident->tenant_id)->where('role', $role)->firstOrFail();
+        $this->actingAs($staff)->get(route('admin.reports.index'))
+            ->assertSee(route('admin.reports.export-excel'));
+        $response = $this->get(route('admin.reports.export-excel', [
+            'period' => 'today', 'type' => 'withdrawal', 'tenant_id' => $other->tenant_id,
+        ]))
+            ->assertOk()->assertDownload()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $path = tempnam(sys_get_temp_dir(), 'pembukuan-test-');
+        $this->assertNotFalse($path);
+        $this->assertGreaterThan(0, file_put_contents($path, $response->streamedContent()));
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path));
+        try {
+            $workbook = $this->workbookXml($zip, 'xl/workbook.xml');
+            $names = array_map(static fn (SimpleXMLElement $sheet): string => (string) $sheet['name'], $workbook->xpath('//s:sheet'));
+            $this->assertSame(['Ringkasan', 'Setoran', 'Rincian Setoran', 'Pencairan', 'Kas Manual', 'Penjualan', 'Rincian Penjualan', 'Stok', 'Stok Opname', 'Saldo Warga'], $names);
+
+            $summary = $this->workbookXml($zip, 'xl/worksheets/sheet1.xml');
+            $this->assertSame((string) $deposit['total_amount'], (string) $summary->xpath('//s:c[@r="C9"]/s:v')[0]);
+            $this->assertSame('0', (string) $summary->xpath('//s:c[@r="C10"]/s:v')[0]);
+            $this->assertSame('12000', (string) $summary->xpath('//s:c[@r="C17"]/s:v')[0]);
+            $this->assertSame('11000', (string) $summary->xpath('//s:c[@r="C19"]/s:v')[0]);
+
+            $deposits = $this->workbookXml($zip, 'xl/worksheets/sheet2.xml');
+            $this->assertCount(1, $deposits->xpath('//s:row[@r >= 6]'));
+            $this->assertSame($deposit['transaction_id'], (string) $deposits->xpath('//s:c[@r="B6"]/s:is/s:t')[0]);
+            $this->assertGreaterThan(40000, (float) $deposits->xpath('//s:c[@r="C6"]/s:v')[0]);
+            $this->assertSame($notes, (string) $deposits->xpath('//s:c[@r="I6"]/s:is/s:t')[0]);
+            $this->assertSame([], $deposits->xpath('//s:f'));
+            $this->assertSame('B5:J6', (string) $deposits->xpath('//s:autoFilter')[0]['ref']);
+
+            $payouts = $this->workbookXml($zip, 'xl/worksheets/sheet4.xml');
+            $this->assertSame($pending->id, (string) $payouts->xpath('//s:c[@r="B6"]/s:is/s:t')[0]);
+            $this->assertSame('Siap Diambil di Pos RT', (string) $payouts->xpath('//s:c[@r="E6"]/s:is/s:t')[0]);
+            $this->assertStringNotContainsString($other->full_name, $zip->getFromName('xl/worksheets/sheet10.xml'));
+            $this->assertStringNotContainsString($resident->phone_number, $zip->getFromName('xl/worksheets/sheet10.xml'));
+            foreach ([3, 5, 6, 7, 8, 9, 10] as $sheet) {
+                $this->assertNotEmpty($this->workbookXml($zip, "xl/worksheets/sheet{$sheet}.xml")->xpath('//s:row[@r="6"]/s:c'));
+            }
+        } finally {
+            $zip->close();
+            unlink($path);
+        }
+    }
+
+    private function workbookXml(ZipArchive $zip, string $entry): SimpleXMLElement
+    {
+        $sheet = new SimpleXMLElement($zip->getFromName($entry));
+        $sheet->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+
+        return $sheet;
     }
 
     public function test_admin_can_download_commodity_csv_export(): void

@@ -69,9 +69,12 @@ class ResidentNotificationTest extends TestCase
             ->assertSee('16 pemberitahuan baru')
             ->assertSeeInOrder(['Hari ini', 'Jadwal hari ini', 'Baru', '09:30', 'Kemarin', 'Setoran kemarin 14'])
             ->assertDontSee('Setoran paling lama');
+        // Hanya 15 notifikasi di halaman pertama yang ditandai terbaca; notifikasi
+        // tertua di halaman kedua tetap belum terbaca sampai halamannya dibuka.
+        $this->assertSame(1, $resident->unreadNotifications()->count());
         $this->get(route('warga.notifications.index', ['page' => 2]))->assertOk()
             ->assertSee('Selasa, 01 Desember 2026')->assertSee('Setoran paling lama')
-            ->assertDontSee('pemberitahuan baru')->assertDontSee('class="notif-new"', false);
+            ->assertSee('1 pemberitahuan baru')->assertSee('class="notif-new"', false);
         $this->assertSame(0, $resident->unreadNotifications()->count());
     }
 }

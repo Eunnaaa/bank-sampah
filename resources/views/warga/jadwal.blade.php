@@ -35,7 +35,7 @@
         @php($monthSchedules = collect($calendar['weeks'])->flatten(1)->where('inMonth', true)->pluck('schedules')->flatten(1))
         <div style="display: flex; flex-direction: column; gap: 10px;">
             @forelse($monthSchedules as $schedule)
-                <article class="warga-profile-card" style="background: #ffffff; border: 1px solid #dce6df; border-radius: 14px; padding: 14px 16px; display: flex; gap: 14px; align-items: flex-start; {{ $schedule->status === \App\Models\CollectionSchedule::STATUS_CANCELLED ? 'opacity: .75;' : '' }}">
+                <article id="jadwal-{{ $schedule->id }}" tabindex="-1" class="warga-profile-card schedule-detail" style="background: #ffffff; border: 1px solid #dce6df; border-radius: 14px; padding: 14px 16px; display: flex; gap: 14px; align-items: flex-start; {{ $schedule->status === \App\Models\CollectionSchedule::STATUS_CANCELLED ? 'opacity: .75;' : '' }}">
                     <div style="flex: 0 0 54px; text-align: center; background: #ecf8d2; color: #173f35; border-radius: 10px; padding: 6px 4px;">
                         <strong style="display: block; font-size: 1.2rem; line-height: 1;">{{ $schedule->collection_date->format('d') }}</strong>
                         <small style="font-weight: 700;">{{ $schedule->collection_date->translatedFormat('D') }}</small>
@@ -56,6 +56,8 @@
 </div>
 
 <style>
+    .schedule-detail { scroll-margin-top: 1rem; }
+    .schedule-detail:target { outline: 2px solid #2f815d; outline-offset: 2px; }
     .cal-status.scheduled { color: #1f6b4a; background: #e7f5ec; }
     .cal-status.done { color: #5d6b63; background: #eef1ef; }
     .cal-status.cancelled { color: #8f2d1c; background: #fbe9e5; }

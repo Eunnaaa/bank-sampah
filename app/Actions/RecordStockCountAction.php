@@ -31,9 +31,10 @@ class RecordStockCountAction
                 throw ValidationException::withMessages(['counted_weight' => 'Stok fisik sama dengan stok sistem. Tidak ada selisih yang perlu dicatat.']);
             }
 
-            $cost = $difference < 0
-                ? $this->inventory->saleCosts($category, [-$difference], CarbonImmutable::now(config('app.business_timezone')))[0]['cost']
-                : 0;
+            $allocation = $difference < 0
+                ? $this->inventory->saleCosts($category, [-$difference], CarbonImmutable::now(config('app.business_timezone')))[0]
+                : null;
+            $cost = $allocation['cost'] ?? 0;
 
             $adjustment = StockAdjustment::create([
                 'tenant_id' => $admin->tenant_id,
@@ -43,6 +44,7 @@ class RecordStockCountAction
                 'counted_weight' => $countedHundredths / 100,
                 'weight' => $difference / 100,
                 'cost_value' => $cost,
+                'inventory_allocations' => $allocation['ranges'] ?? null,
                 'reason' => $reason,
             ]);
 

@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\AuditLog;
 use App\Models\OfftakerSale;
 use App\Models\Profile;
+use App\Models\Tenant;
 use App\Models\WasteCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,7 @@ class ReverseOfftakerSaleAction
                 throw ValidationException::withMessages(['reason' => 'Ada penjualan lain yang dicatat lebih baru atau urutannya belum pasti. Koreksi penjualan terakhir untuk komoditas terkait terlebih dahulu.']);
             }
 
+            Tenant::query()->lockForUpdate()->findOrFail($admin->tenant_id);
             $reversal = OfftakerSale::create([
                 'tenant_id' => $admin->tenant_id,
                 'officer_id' => $admin->id,

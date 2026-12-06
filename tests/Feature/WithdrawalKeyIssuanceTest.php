@@ -39,8 +39,9 @@ class WithdrawalKeyIssuanceTest extends TestCase
         ]);
         $this->assertStringNotContainsString($key, AuditLog::where('action', 'ISSUE_WITHDRAWAL_KEY')->sole()->details);
 
+        $this->approvedCashWithdrawal($resident, 1000);
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id])
-            ->post(route('warga.withdrawals.authorize'), ['amount' => 1000, 'current_pin' => '1234', 'withdrawal_key' => $key])
+            ->post(route('warga.withdrawals.authorize'), ['current_pin' => '1234', 'withdrawal_key' => $key])
             ->assertSessionHas('withdrawal_code');
     }
 

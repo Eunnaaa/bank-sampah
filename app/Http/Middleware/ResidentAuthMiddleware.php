@@ -31,12 +31,14 @@ class ResidentAuthMiddleware
             return redirect()->route('warga.login')->with('error', 'Silakan masuk terlebih dahulu untuk mengakses dashboard warga.');
         }
 
-        $resident = Profile::where('id', $residentId)
-            ->where('role', 'resident')
-            ->active()
-            ->first();
+        // Pakai ulang instance fresh yang dimuat EnsureCredentialsAreCurrent pada
+        // request ini. Guard tidak dipakai karena instance-nya dimemo dan bisa kedaluwarsa.
+        $candidate = $request->attributes->get('credential_profile');
+        $resident = $candidate instanceof Profile && $candidate->id === $residentId
+            ? $candidate
+            : Profile::where('id', $residentId)->where('role', 'resident')->active()->first();
 
-        if (! $resident || ! $resident->tenant_id) {
+        if (! $resident || $resident->role !== 'resident' || $resident->isDeactivated() || $resident->isAwaitingApproval() || ! $resident->tenant_id) {
             auth()->logout();
             $request->session()->forget('resident_id');
 
@@ -59,8 +61,11 @@ class ResidentAuthMiddleware
         }
 
         $request->attributes->set('resident', $resident);
-        view()->share('currentResident', $resident);
-        view()->share('unreadNotificationCount', $resident->unreadNotifications()->count());
+
+        if (! $request->routeIs('api.warga.*')) {
+            view()->share('currentResident', $resident);
+            view()->share('unreadNotificationCount', $resident->unreadNotifications()->count());
+        }
 
         return $next($request);
     }

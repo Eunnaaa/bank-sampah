@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CashWithdrawalAction;
 use App\Actions\ReverseWithdrawalAction;
 use App\Models\AuditLog;
 use App\Models\Tenant;
 use App\Models\Transaction;
+use App\Services\CashBookService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,10 +17,10 @@ use Illuminate\View\View;
 
 class WithdrawalController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, CashBookService $cashBook): View
     {
         $validated = $request->validate([
-            'status' => ['nullable', 'in:all,paid,cancelled'],
+            'status' => ['nullable', 'in:all,paid,cancelled,rejected'],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
         $tenantId = $request->user()->tenant_id;
@@ -28,14 +30,14 @@ class WithdrawalController extends Controller
         $withdrawals = fn (): Builder => Transaction::forTenant($tenantId)->where('type', 'withdrawal')
             ->with(['resident:id,full_name,house_number,phone_number', 'officer:id,full_name', 'resolver:id,full_name'])->withExists('reversal');
 
-        $pendingPayouts = $withdrawals()->pendingPayout()->oldest()->orderBy('id')
+        $pendingPayouts = $withdrawals()->pendingPayout()->orderByRaw('coalesce(payout_approved_at, created_at)')->orderBy('id')
             ->paginate(10, pageName: 'pending_page')->withQueryString();
 
         $history = $withdrawals()
             ->when($status === 'paid', fn (Builder $query): Builder => $query->posted())
-            ->when($status === 'cancelled', fn (Builder $query): Builder => $query->where('payout_status', Transaction::PAYOUT_CANCELLED))
+            ->when(in_array($status, [Transaction::PAYOUT_CANCELLED, Transaction::PAYOUT_REJECTED], true), fn (Builder $query): Builder => $query->where('payout_status', $status))
             ->when($status === 'all', fn (Builder $query): Builder => $query->where(fn (Builder $resolved): Builder => $resolved
-                ->whereNull('payout_status')->orWhereIn('payout_status', [Transaction::PAYOUT_PAID, Transaction::PAYOUT_CANCELLED])))
+                ->whereNull('payout_status')->orWhereIn('payout_status', [Transaction::PAYOUT_PAID, Transaction::PAYOUT_CANCELLED, Transaction::PAYOUT_REJECTED])))
             ->when($search !== '', fn (Builder $query): Builder => $query->whereHas('resident', fn (Builder $resident): Builder => $resident->whereLike('full_name', $this->containsPattern($search))))
             ->latest()->orderByDesc('id')
             ->paginate(15)->withQueryString();
@@ -43,10 +45,25 @@ class WithdrawalController extends Controller
         return view('admin.pencairan', [
             'tenant' => Tenant::findOrFail($tenantId),
             'pendingPayouts' => $pendingPayouts,
+            'requests' => $withdrawals()->where('payout_status', Transaction::PAYOUT_REQUESTED)->oldest()->orderBy('id')
+                ->paginate(10, pageName: 'requests_page')->withQueryString(),
+            'availableCash' => $cashBook->summary($tenantId)['available'],
             'history' => $history,
             'status' => $status,
             'search' => $search,
         ]);
+    }
+
+    public function decide(Request $request, CashWithdrawalAction $action, string $id): RedirectResponse
+    {
+        $validated = $request->validate([
+            'decision' => ['required', 'in:approve,reject'],
+            'reason' => ['required_if:decision,reject', 'nullable', 'in:cash_unavailable,resident_request'],
+        ]);
+        $rejected = $validated['decision'] === 'reject';
+        $action->decide($request->user(), $id, $rejected ? Transaction::PAYOUT_REASONS[$validated['reason']] : null);
+
+        return back()->with('success', $rejected ? 'Pengajuan pencairan ditolak.' : 'Saldo ditahan. Warga dapat mengambil uang tunai di Pos RT.');
     }
 
     public function reverse(Request $request, ReverseWithdrawalAction $action, string $id): RedirectResponse

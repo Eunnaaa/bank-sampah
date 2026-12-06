@@ -271,7 +271,8 @@ CREATE TABLE public.offtaker_sale_items (
     cost_subtotal bigint NOT NULL,
     profit_subtotal bigint NOT NULL,
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    inventory_allocations jsonb
 );
 
 
@@ -362,7 +363,8 @@ CREATE TABLE public.stock_adjustments (
     cost_value bigint NOT NULL,
     reason character varying(255) NOT NULL,
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    inventory_allocations jsonb
 );
 
 
@@ -436,6 +438,7 @@ CREATE TABLE public.transactions (
     payout_resolved_by uuid,
     payout_cancelled_at timestamp(0) without time zone,
     payout_cancellation_reason character varying(255),
+    payout_approved_at timestamp(0) without time zone,
     CONSTRAINT transactions_type_check CHECK (((type)::text = ANY ((ARRAY['deposit'::character varying, 'withdrawal'::character varying])::text[])))
 );
 
@@ -590,6 +593,8 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 31	2026_12_01_193747_add_collection_weekday_to_tenants_table	1
 32	2026_12_01_194224_create_collection_schedules_table	1
 33	2026_12_03_103040_add_status_to_collection_schedules_table	1
+34	2026_12_04_194244_add_inventory_allocations_to_stock_outflows	1
+35	2026_12_04_195343_add_payout_approved_at_to_transactions_table	1
 \.
 
 
@@ -605,7 +610,7 @@ COPY public.notifications (id, type, notifiable_type, notifiable_id, data, read_
 -- Data for Name: offtaker_sale_items; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.offtaker_sale_items (id, offtaker_sale_id, category_id, weight, selling_price_per_unit, buying_price_per_unit, subtotal, cost_subtotal, profit_subtotal, created_at, updated_at) FROM stdin;
+COPY public.offtaker_sale_items (id, offtaker_sale_id, category_id, weight, selling_price_per_unit, buying_price_per_unit, subtotal, cost_subtotal, profit_subtotal, created_at, updated_at, inventory_allocations) FROM stdin;
 \.
 
 
@@ -640,7 +645,7 @@ COPY public.sessions (id, user_id, ip_address, user_agent, payload, last_activit
 -- Data for Name: stock_adjustments; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.stock_adjustments (id, tenant_id, category_id, officer_id, system_weight, counted_weight, weight, cost_value, reason, created_at, updated_at) FROM stdin;
+COPY public.stock_adjustments (id, tenant_id, category_id, officer_id, system_weight, counted_weight, weight, cost_value, reason, created_at, updated_at, inventory_allocations) FROM stdin;
 \.
 
 
@@ -665,7 +670,7 @@ COPY public.transaction_items (id, transaction_id, category_id, weight, price_pe
 -- Data for Name: transactions; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.transactions (id, resident_id, officer_id, type, total_amount, notes, created_at, updated_at, request_id, request_hash, balance_after, receipt_snapshot, resident_approved_at, payout_status, payout_channel, payout_destination, payout_paid_at, reversal_of_id, payout_resolved_by, payout_cancelled_at, payout_cancellation_reason) FROM stdin;
+COPY public.transactions (id, resident_id, officer_id, type, total_amount, notes, created_at, updated_at, request_id, request_hash, balance_after, receipt_snapshot, resident_approved_at, payout_status, payout_channel, payout_destination, payout_paid_at, reversal_of_id, payout_resolved_by, payout_cancelled_at, payout_cancellation_reason, payout_approved_at) FROM stdin;
 \.
 
 
@@ -699,7 +704,7 @@ SELECT pg_catalog.setval('public.jobs_id_seq', 1, false);
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 33, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 35, true);
 
 
 --

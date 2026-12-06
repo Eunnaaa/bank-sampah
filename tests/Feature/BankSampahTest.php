@@ -146,18 +146,18 @@ class BankSampahTest extends TestCase
         ]);
 
         // Langkah 1: Akun yang belum aktivasi tidak dapat dibedakan dari nomor yang tidak terdaftar
-        $this->post('/cek-saldo', ['phone' => $phone, 'pin' => '4321'])
+        $this->post('/cek-saldo', ['phone' => $phone, 'pin' => '2468'])
             ->assertSessionHas('error', BalanceController::FAILED_SEARCH_MESSAGE);
 
         // Aktivasi hanya dengan tautan undangan pengurus.
         $token = $resident->issueActivationToken();
-        $this->post(route('register.post'), ['token' => $token, 'pin' => '4321', 'pin_confirmation' => '4321'])
+        $this->post(route('register.post'), ['token' => $token, 'pin' => '2468', 'pin_confirmation' => '2468'])
             ->assertRedirect(route('warga.dashboard'));
         $this->post('/logout');
 
         $respActivate = $this->post('/cek-saldo', [
             'phone' => $phone,
-            'pin' => '4321',
+            'pin' => '2468',
         ]);
         $respActivate->assertStatus(200);
         $respActivate->assertSee('Saldo Tabungan Tersedia');
@@ -165,18 +165,19 @@ class BankSampahTest extends TestCase
 
         $resident->refresh();
         $this->assertNotNull($resident->pin_hash);
-        $this->assertTrue(Hash::check('4321', $resident->pin_hash));
+        $this->assertTrue(Hash::check('2468', $resident->pin_hash));
 
         // Langkah 3: Ubah PIN mandiri
         $respChangePin = $this->post('/cek-saldo/ubah-pin', [
             'resident_id' => $resident->id,
-            'current_pin' => '4321',
-            'new_pin' => '8888',
+            'current_pin' => '2468',
+            'new_pin' => '1357',
+            'new_pin_confirmation' => '1357',
         ]);
         $respChangePin->assertSessionHas('success');
 
         $resident->refresh();
-        $this->assertTrue(Hash::check('8888', $resident->pin_hash));
+        $this->assertTrue(Hash::check('1357', $resident->pin_hash));
     }
 
     public function test_admin_resident_crud_and_reset_pin(): void

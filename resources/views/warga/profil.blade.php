@@ -143,7 +143,7 @@
         <div style="display: flex; flex-direction: column; gap: 20px;">
             <section class="warga-profile-card" aria-labelledby="withdrawal-link-title" style="background: #ffffff; border: 1px solid #dce6df; border-radius: 18px; padding: 22px;">
                 <h3 id="withdrawal-link-title" style="margin: 0 0 6px; font-size: 1.15rem; color: #10382d; font-weight: 700;">Pencairan Saldo</h3>
-                <p style="font-size: 0.88rem; color: #5d6b63; margin: 0 0 14px;">Buat kode persetujuan pencairan dan pantau statusnya di halaman Pencairan.</p>
+                <p style="font-size: 0.88rem; color: #5d6b63; margin: 0 0 14px;">Ajukan pencairan tunai dan pantau statusnya di halaman Pencairan.</p>
                 <a href="{{ route('warga.withdrawals.index') }}" class="primary-button" style="width: 100%; justify-content: center;">Buka Pencairan</a>
             </section>
 

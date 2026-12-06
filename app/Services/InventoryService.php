@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -27,7 +28,7 @@ class InventoryService
         $inflowAggregates = TransactionItem::forTenant($tenantId)
             ->whereHas('transaction', fn ($q) => $q->where('type', 'deposit'))
             ->groupBy('category_id')
-            ->selectRaw('category_id, coalesce(sum(weight), 0) as total_weight')
+            ->selectRaw('category_id, sum(weight) as total_weight, sum(subtotal) as total_amount')
             ->get()
             ->keyBy('category_id');
 
@@ -61,6 +62,7 @@ class InventoryService
                 'is_active' => $cat->is_active,
                 'buying_price' => $cat->price_per_unit,
                 'in_weight' => $inWeight,
+                'in_amount' => (int) ($in?->total_amount ?? 0),
                 'out_weight' => $outWeight,
                 'adjustment_weight' => $adjustmentWeight,
                 'shrinkage_value' => (int) ($adjustment?->shrinkage_value ?? 0),
@@ -94,7 +96,7 @@ class InventoryService
      * Allocate the oldest recorded deposits first. The caller holds the category lock.
      *
      * @param  list<int>  $weights  Hundredths of the category unit.
-     * @return list<array{cost: int, unit_price: int}>
+     * @return list<array{cost: int, unit_price: int, ranges: list<array{lot_id: string, start: int, end: int}>}>
      */
     public function saleCosts(WasteCategory $category, array $weights, CarbonImmutable $saleDate): array
     {
@@ -103,21 +105,23 @@ class InventoryService
             throw ValidationException::withMessages(['sale_date' => "Tanggal penjualan {$category->name} tidak boleh mendahului penjualan yang sudah dicatat."]);
         }
 
-        $skip = (int) round((float) $sales->sum('weight') * 100) + $this->shrinkageHundredths($category);
-        $allocations = array_fill(0, count($weights), ['cost' => 0, 'unit_price' => 0]);
+        $lots = $this->lots($category);
+        $consumed = $this->consumedRanges($category, $lots);
+        $before = $saleDate->addDay()->startOfDay();
+        $eligible = array_filter($lots, fn (array $lot): bool => $lot['recorded_at'] < $before);
+        $allocations = array_fill(0, count($weights), ['cost' => 0, 'unit_price' => 0, 'ranges' => []]);
         $originalWeights = $weights;
         $line = 0;
 
-        foreach ($this->lots($category, $saleDate->addDay()->startOfDay()) as ['hundredths' => $lot, 'price' => $price]) {
-            $used = min($skip, $lot);
-            $skip -= $used;
-
-            while ($used < $lot) {
-                $portion = min($lot - $used, $weights[$line]);
-                // Round at each lot boundary so splitting a lot preserves its total cost.
-                $allocations[$line]['cost'] += self::priceForWeight($used + $portion, $price) - self::priceForWeight($used, $price);
+        foreach ($this->availableRanges($eligible, $consumed) as ['lot_id' => $lotId, 'start' => $start, 'end' => $end, 'price' => $price]) {
+            while ($start < $end) {
+                $portion = min($end - $start, $weights[$line]);
+                $next = $start + $portion;
+                // Each range keeps its share of the lot's rounded cost, including after a reversal.
+                $allocations[$line]['cost'] += self::priceForWeight($next, $price) - self::priceForWeight($start, $price);
                 $allocations[$line]['unit_price'] += ($portion / $originalWeights[$line]) * $price;
-                $used += $portion;
+                $allocations[$line]['ranges'][] = ['lot_id' => $lotId, 'start' => $start, 'end' => $next];
+                $start = $next;
                 $weights[$line] -= $portion;
 
                 if ($weights[$line] === 0) {
@@ -135,43 +139,156 @@ class InventoryService
 
     public function assertDepositHasNotBeenSold(WasteCategory $category, Transaction $deposit): void
     {
-        $sold = (int) round((float) $this->activeSaleItems($category)->sum('weight') * 100) + $this->shrinkageHundredths($category);
-        if ($sold === 0) {
-            return;
-        }
-
-        foreach ($this->depositLots($category)->lazy() as $lot) {
-            if ($lot->transaction_id === $deposit->id) {
-                break;
-            }
-
-            $sold -= (int) round((float) $lot->weight * 100);
-            if ($sold <= 0) {
-                return;
+        $lots = $this->lots($category);
+        $consumed = $this->consumedRanges($category, $lots);
+        foreach ($lots as $lot) {
+            if ($lot['transaction_id'] === $deposit->id && isset($consumed[$lot['id']])) {
+                throw ValidationException::withMessages(['reason' => "Sebagian stok {$category->name} dari setoran ini sudah terjual atau dihapus lewat stok opname. Koreksi penjualan terkait terlebih dahulu."]);
             }
         }
-
-        throw ValidationException::withMessages(['reason' => "Sebagian stok {$category->name} dari setoran ini sudah terjual atau dihapus lewat stok opname. Koreksi penjualan terkait terlebih dahulu."]);
     }
 
     /**
      * Lot persediaan dalam urutan FIFO: setoran warga dulu, lalu kelebihan stok hasil opname tanpa modal.
      *
-     * @return \Generator<int, array{hundredths: int, price: int}>
+     * @return list<array{id: string, transaction_id: ?string, hundredths: int, price: int, recorded_at: CarbonInterface}>
      */
-    private function lots(WasteCategory $category, CarbonImmutable $before): \Generator
+    private function lots(WasteCategory $category): array
     {
-        $deposits = $this->depositLots($category)
-            ->whereHas('transaction', fn (Builder $query): Builder => $query->where('created_at', '<', $before->utc()))
-            ->lazy();
+        $lots = [];
+        $deposits = $this->depositLots($category)->with('transaction:id,created_at')->lazy();
         foreach ($deposits as $deposit) {
-            yield ['hundredths' => (int) round((float) $deposit->weight * 100), 'price' => $deposit->price_per_unit_at_transaction];
+            $lots[] = [
+                'id' => $deposit->id,
+                'transaction_id' => $deposit->transaction_id,
+                'hundredths' => (int) round((float) $deposit->weight * 100),
+                'price' => $deposit->price_per_unit_at_transaction,
+                'recorded_at' => $deposit->transaction->created_at,
+            ];
         }
 
         $surpluses = StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)
-            ->where('weight', '>', 0)->where('created_at', '<', $before->utc())->orderBy('created_at')->orderBy('id')->lazy();
+            ->where('weight', '>', 0)->orderBy('created_at')->orderBy('id')->lazy();
         foreach ($surpluses as $surplus) {
-            yield ['hundredths' => (int) round((float) $surplus->weight * 100), 'price' => 0];
+            $lots[] = [
+                'id' => $surplus->id,
+                'transaction_id' => null,
+                'hundredths' => (int) round((float) $surplus->weight * 100),
+                'price' => 0,
+                'recorded_at' => $surplus->created_at,
+            ];
+        }
+
+        return $lots;
+    }
+
+    /**
+     * @param  list<array{id: string, transaction_id: ?string, hundredths: int, price: int, recorded_at: CarbonInterface}>  $lots
+     * @return array<string, list<array{start: int, end: int}>>
+     */
+    private function consumedRanges(WasteCategory $category, array $lots): array
+    {
+        $timezone = config('app.business_timezone');
+        $sales = $this->activeSaleItems($category)->with('sale:id,sale_date,created_at')->get()
+            ->map(fn (OfftakerSaleItem $item): array => [
+                'id' => $item->id,
+                'recorded_at' => $item->sale->created_at,
+                'before' => CarbonImmutable::parse($item->sale->sale_date->toDateString(), $timezone)->addDay()->startOfDay(),
+                'weight' => (int) round((float) $item->weight * 100),
+                'cost' => $item->cost_subtotal,
+                'ranges' => $item->inventory_allocations,
+            ]);
+        $shrinkages = StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)
+            ->where('weight', '<', 0)->get()
+            ->map(fn (StockAdjustment $adjustment): array => [
+                'id' => $adjustment->id,
+                'recorded_at' => $adjustment->created_at,
+                'before' => null,
+                'weight' => -(int) round((float) $adjustment->weight * 100),
+                'cost' => $adjustment->cost_value,
+                'ranges' => $adjustment->inventory_allocations,
+            ]);
+        $outflows = $sales->concat($shrinkages);
+        $consumed = [];
+        foreach ($outflows->whereNotNull('ranges') as $outflow) {
+            foreach ($outflow['ranges'] as $range) {
+                $consumed[$range['lot_id']][] = $range;
+            }
+        }
+
+        // Legacy timestamps only have second precision. Try the recorded cost to resolve deposits in the same second.
+        foreach ($outflows->whereNull('ranges')->sortBy(fn (array $outflow): array => [$outflow['recorded_at']->getTimestamp(), $outflow['id']]) as $outflow) {
+            $eligible = array_filter($lots, fn (array $lot): bool => $lot['recorded_at'] <= $outflow['recorded_at']
+                && ($outflow['before'] === null || $lot['recorded_at'] < $outflow['before']));
+            [$ranges, $remaining, $cost] = $this->takeRanges($eligible, $consumed, $outflow['weight']);
+            if ($cost !== $outflow['cost']) {
+                foreach (array_reverse($eligible, true) as $index => $lot) {
+                    if ($lot['transaction_id'] === null || ! $lot['recorded_at']->equalTo($outflow['recorded_at'])) {
+                        continue;
+                    }
+                    unset($eligible[$index]);
+                    [$candidate, $missing, $candidateCost] = $this->takeRanges($eligible, $consumed, $outflow['weight']);
+                    if ($missing === 0 && $candidateCost === $outflow['cost']) {
+                        $ranges = $candidate;
+                        $remaining = 0;
+                        break;
+                    }
+                }
+            }
+            foreach ($ranges as $range) {
+                $consumed[$range['lot_id']][] = $range;
+            }
+            if ($remaining > 0) {
+                // shortcut: ambiguous legacy history reserves any remaining stock, until old lot allocations can be reconciled.
+                [$fallback] = $this->takeRanges($lots, $consumed, $remaining);
+                foreach ($fallback as $range) {
+                    $consumed[$range['lot_id']][] = $range;
+                }
+            }
+        }
+
+        return $consumed;
+    }
+
+    /**
+     * @return array{list<array{lot_id: string, start: int, end: int}>, int, int}
+     */
+    private function takeRanges(array $lots, array $consumed, int $remaining): array
+    {
+        $ranges = [];
+        $cost = 0;
+        foreach ($this->availableRanges($lots, $consumed) as ['lot_id' => $lotId, 'start' => $start, 'end' => $end, 'price' => $price]) {
+            $portion = min($end - $start, $remaining);
+            $next = $start + $portion;
+            $ranges[] = ['lot_id' => $lotId, 'start' => $start, 'end' => $next];
+            $cost += self::priceForWeight($next, $price) - self::priceForWeight($start, $price);
+            $remaining -= $portion;
+            if ($remaining === 0) {
+                break;
+            }
+        }
+
+        return [$ranges, $remaining, $cost];
+    }
+
+    /**
+     * @return \Generator<int, array{lot_id: string, start: int, end: int, price: int}>
+     */
+    private function availableRanges(array $lots, array $consumed): \Generator
+    {
+        foreach ($lots as $lot) {
+            $start = 0;
+            $ranges = $consumed[$lot['id']] ?? [];
+            usort($ranges, fn (array $left, array $right): int => $left['start'] <=> $right['start']);
+            foreach ($ranges as $range) {
+                if ($start < $range['start']) {
+                    yield ['lot_id' => $lot['id'], 'start' => $start, 'end' => $range['start'], 'price' => $lot['price']];
+                }
+                $start = max($start, $range['end']);
+            }
+            if ($start < $lot['hundredths']) {
+                yield ['lot_id' => $lot['id'], 'start' => $start, 'end' => $lot['hundredths'], 'price' => $lot['price']];
+            }
         }
     }
 
@@ -186,15 +303,6 @@ class InventoryService
         $adjusted = (float) StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)->sum('weight');
 
         return (int) round(($deposited - $sold + $adjusted) * 100);
-    }
-
-    /**
-     * Total susut hasil opname. Susut mengambil lot paling lama lebih dulu, sama seperti penjualan.
-     */
-    public function shrinkageHundredths(WasteCategory $category): int
-    {
-        return (int) round(-(float) StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)
-            ->where('weight', '<', 0)->sum('weight') * 100);
     }
 
     private function activeSaleItems(WasteCategory $category): Builder

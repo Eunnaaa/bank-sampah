@@ -111,7 +111,7 @@ class SecurityRegressionTest extends TestCase
         for ($attempt = 0; $attempt < 6; $attempt++) {
             $response = $this->post('/cek-saldo/ubah-pin', [
                 'phone' => '0810000000'.$attempt, 'resident_id' => $resident->id,
-                'current_pin' => '9999', 'new_pin' => '2222',
+                'current_pin' => '9999', 'new_pin' => '2468', 'new_pin_confirmation' => '2468',
             ]);
         }
 
@@ -125,10 +125,10 @@ class SecurityRegressionTest extends TestCase
         $resident->update(['pin_hash' => null]);
 
         $token = $resident->issueActivationToken();
-        $this->post(route('register.post'), ['token' => $token, 'pin' => '9876', 'pin_confirmation' => '9876'])
+        $this->post(route('register.post'), ['token' => $token, 'pin' => '2468', 'pin_confirmation' => '2468'])
             ->assertRedirect(route('warga.dashboard'));
 
-        $this->assertTrue(Hash::check('9876', $resident->fresh()->pin_hash));
+        $this->assertTrue(Hash::check('2468', $resident->fresh()->pin_hash));
         $this->assertAuthenticatedAs($resident);
         $this->assertDatabaseHas('audit_logs', [
             'tenant_id' => $resident->tenant_id, 'action' => 'RESIDENT_PIN_ACTIVATED',
@@ -253,6 +253,98 @@ class SecurityRegressionTest extends TestCase
 
         $this->assertSame($admin->tenant_id, $log->fresh()->tenant_id);
         $this->assertNull($unknown->fresh()->tenant_id);
+    }
+
+    #[TestWith(['1234'])]
+    #[TestWith(['0000'])]
+    #[TestWith(['1111'])]
+    #[TestWith(['4567'])]
+    #[TestWith(['8765'])]
+    #[TestWith(['2580'])]
+    public function test_pin_activation_rejects_an_easily_guessed_pin(string $pin): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $resident->update(['pin_hash' => null]);
+        $token = $resident->issueActivationToken();
+
+        $this->post(route('register.post'), ['token' => $token, 'pin' => $pin, 'pin_confirmation' => $pin])
+            ->assertSessionHasErrors('pin');
+
+        $this->assertNull($resident->fresh()->pin_hash);
+        $this->assertGuest();
+    }
+
+    public function test_self_registration_rejects_an_easily_guessed_pin(): void
+    {
+        $this->post(route('register.post'), [
+            'full_name' => 'Warga PIN Lemah', 'phone_number' => '081200001111',
+            'house_number' => 'Blok Q No. 1', 'pin' => '1234', 'pin_confirmation' => '1234',
+        ])->assertSessionHasErrors('pin');
+
+        $this->assertDatabaseMissing('profiles', ['phone_number' => '081200001111']);
+    }
+
+    public function test_public_pin_change_rejects_an_easily_guessed_new_pin(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $originalHash = $resident->pin_hash;
+
+        $this->post('/cek-saldo/ubah-pin', [
+            'resident_id' => $resident->id, 'current_pin' => '1234',
+            'new_pin' => '0000', 'new_pin_confirmation' => '0000',
+        ])->assertSessionHasErrors('new_pin');
+
+        $this->assertSame($originalHash, $resident->fresh()->pin_hash);
+    }
+
+    public function test_public_pin_change_requires_a_matching_confirmation(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $originalHash = $resident->pin_hash;
+
+        $this->post('/cek-saldo/ubah-pin', [
+            'resident_id' => $resident->id, 'current_pin' => '1234', 'new_pin' => '2468',
+        ])->assertSessionHasErrors('new_pin');
+        $this->post('/cek-saldo/ubah-pin', [
+            'resident_id' => $resident->id, 'current_pin' => '1234',
+            'new_pin' => '2468', 'new_pin_confirmation' => '1357',
+        ])->assertSessionHasErrors('new_pin');
+
+        $this->assertSame($originalHash, $resident->fresh()->pin_hash);
+    }
+
+    public function test_dashboard_pin_change_rejects_an_easily_guessed_new_pin(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $originalHash = $resident->pin_hash;
+
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])
+            ->post('/warga/profil/ganti-pin', [
+                'current_pin' => '1234', 'new_pin' => '6789', 'new_pin_confirmation' => '6789',
+            ])->assertSessionHasErrors('new_pin');
+
+        $this->assertSame($originalHash, $resident->fresh()->pin_hash);
+    }
+
+    public function test_replay_request_refuses_a_transaction_owned_by_another_tenant(): void
+    {
+        [$otherResident] = $this->otherTenantRecords();
+        $admin = Profile::where('role', 'admin')->firstOrFail();
+        $requestId = (string) Str::uuid();
+        $requestHash = hash('sha256', 'muatan transaksi');
+        $transaction = $otherResident->transactions()->create([
+            'type' => 'deposit', 'total_amount' => 1000, 'balance_after' => 11000,
+            'request_id' => $requestId, 'request_hash' => $requestHash,
+        ]);
+
+        try {
+            Transaction::replayRequest($requestId, $requestHash, $admin->tenant_id);
+            $this->fail('Replay lintas tenant seharusnya ditolak.');
+        } catch (\InvalidArgumentException) {
+            $this->assertTrue(true);
+        }
+
+        $this->assertSame($transaction->id, Transaction::replayRequest($requestId, $requestHash, $otherResident->tenant_id)?->id);
     }
 
     /** @return array{Profile, WasteCategory} */

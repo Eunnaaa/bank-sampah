@@ -13,19 +13,7 @@ class ResidentApiController extends Controller
 {
     private function getResident(Request $request): ?Profile
     {
-        $residentId = $request->session()->get('resident_id');
-
-        if (! $residentId && auth()->check() && auth()->user()->role === 'resident') {
-            $residentId = auth()->id();
-        }
-
-        if (! $residentId) {
-            return null;
-        }
-
-        return Profile::where('id', $residentId)
-            ->where('role', 'resident')
-            ->first();
+        return $request->attributes->get('resident');
     }
 
     /**

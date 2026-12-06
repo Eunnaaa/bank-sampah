@@ -23,7 +23,10 @@ class OfftakerSaleItem extends Model
         'subtotal',
         'cost_subtotal',
         'profit_subtotal',
+        'inventory_allocations',
     ];
+
+    protected $hidden = ['inventory_allocations'];
 
     protected $casts = [
         'weight' => 'decimal:2',
@@ -32,6 +35,7 @@ class OfftakerSaleItem extends Model
         'subtotal' => 'integer',
         'cost_subtotal' => 'integer',
         'profit_subtotal' => 'integer',
+        'inventory_allocations' => 'array',
     ];
 
     #[Scope]

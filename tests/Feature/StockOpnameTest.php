@@ -7,7 +7,9 @@ use App\Models\Profile;
 use App\Models\StockAdjustment;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class StockOpnameTest extends TestCase
@@ -45,6 +47,57 @@ class StockOpnameTest extends TestCase
 
         $this->assertSame(['1.00', 0], [StockAdjustment::sole()->weight, StockAdjustment::sole()->cost_value]);
         $this->assertSame(2 * 3500, OfftakerSale::sole()->total_cost);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_a_sale_after_earlier_surplus_was_sold_uses_the_new_deposit_cost(bool $legacySale): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-05 09:00:00', 'Asia/Jakarta'));
+        $category = $this->categoryWithOnlySurplus();
+        $category->update(['price_per_unit' => 4000]);
+        $this->deposit($category, '1');
+        $this->sell($category, '6');
+        if ($legacySale) {
+            OfftakerSale::sole()->items()->update(['inventory_allocations' => null]);
+        }
+        $category->update(['price_per_unit' => 4500]);
+        $this->deposit($category, '1');
+
+        $this->sell($category, '1');
+
+        $this->assertDatabaseHas('offtaker_sales', ['total_revenue' => 6000, 'total_cost' => 4500, 'gross_profit' => 1500]);
+    }
+
+    public function test_a_deposit_after_surplus_was_sold_can_still_be_reversed(): void
+    {
+        $category = $this->categoryWithOnlySurplus();
+        $this->sell($category, '5');
+        $deposit = $this->deposit($category, '1');
+
+        $this->actingAs($this->admin())->post(route('admin.deposits.reversal.store', $deposit), ['reason' => 'Salah timbang'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue($deposit->reversal()->exists());
+    }
+
+    public function test_reversing_a_sale_restores_its_rounded_cost_after_a_later_shrinkage(): void
+    {
+        $category = $this->plastic();
+        $category->update(['price_per_unit' => 150]);
+        $this->deposit($category, '0.02');
+        $this->sell($category, '0.01');
+        $original = OfftakerSale::sole();
+        $this->actingAs($this->admin())->post(route('admin.stock-adjustments.store'), [
+            'category_id' => $category->id, 'counted_weight' => '0', 'reason' => 'Susut setelah kering',
+        ])->assertSessionHasNoErrors();
+
+        $this->post(route('admin.sales.reverse', $original), ['reason' => 'Barang dikembalikan pengepul'])
+            ->assertSessionHasNoErrors();
+        $this->sell($category, '0.01');
+
+        $this->assertSame(1, StockAdjustment::sole()->cost_value);
+        $this->assertSame(2, OfftakerSale::activeSale()->sole()->total_cost);
     }
 
     public function test_a_count_without_difference_is_rejected_and_officers_cannot_record_counts(): void

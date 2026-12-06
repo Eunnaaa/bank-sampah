@@ -59,7 +59,8 @@ class CollectionScheduleTest extends TestCase
         CollectionSchedule::query()->delete();
         $own = CollectionSchedule::factory()->state(['tenant_id' => $resident->tenant_id]);
         $own->create(['title' => 'Jadwal Kemarin', 'collection_date' => '2026-12-01']);
-        $own->create(['title' => 'Jadwal Batal', 'collection_date' => '2026-12-03', 'status' => CollectionSchedule::STATUS_CANCELLED]);
+        $cancelled = $own->create(['title' => 'Jadwal Batal', 'collection_date' => '2026-12-03', 'status' => CollectionSchedule::STATUS_CANCELLED]);
+        $adjacent = $own->create(['title' => 'Jadwal Awal Januari', 'collection_date' => '2027-01-01', 'status' => CollectionSchedule::STATUS_CANCELLED]);
         $own->create(['title' => 'Jadwal Pekan Depan', 'collection_date' => '2026-12-12']);
         $own->create(['title' => 'Jadwal Januari', 'collection_date' => '2027-01-09']);
         CollectionSchedule::factory()->create(['title' => 'Jadwal RT Sebelah', 'collection_date' => '2026-12-05']);
@@ -69,10 +70,14 @@ class CollectionScheduleTest extends TestCase
         $page->assertSeeInOrder(['JADWAL TERDEKAT', 'Jadwal Pekan Depan', 'Desember 2026'])
             ->assertSee('Jadwal Kemarin')
             ->assertSee('Dibatalkan')
+            ->assertSee('href="#jadwal-'.$cancelled->id.'"', false)
+            ->assertSee('id="jadwal-'.$cancelled->id.'"', false)
+            ->assertSee('href="'.route('warga.schedules.index', ['bulan' => '2027-01']).'#jadwal-'.$adjacent->id.'"', false)
             ->assertDontSee('Jadwal RT Sebelah')
             ->assertDontSee('Jadwal Januari')
             ->assertDontSee(route('admin.schedules.store'));
-        $this->get(route('warga.schedules.index', ['bulan' => '2027-01']))->assertOk()->assertSee('Januari 2027')->assertSee('Jadwal Januari');
+        $this->get(route('warga.schedules.index', ['bulan' => '2027-01']))->assertOk()->assertSee('Januari 2027')->assertSee('Jadwal Januari')
+            ->assertSee('id="jadwal-'.$adjacent->id.'"', false);
         $this->get(route('warga.dashboard'))->assertOk()->assertSee('Jadwal Pekan Depan')->assertDontSee('Jadwal Batal');
     }
 

@@ -160,6 +160,10 @@
                         <label for="change-pin-new-pin">PIN Baru (4 Digit)</label>
                         <input id="change-pin-new-pin" type="password" name="new_pin" maxlength="4" class="calc-input" required>
                     </div>
+                    <div class="form-group" style="margin-top: 10px;">
+                        <label for="change-pin-new-pin-confirmation">Ulangi PIN Baru</label>
+                        <input id="change-pin-new-pin-confirmation" type="password" name="new_pin_confirmation" maxlength="4" class="calc-input" required>
+                    </div>
                     <div class="modal-actions" style="margin-top: 20px;">
                         <button type="button" class="secondary-button" @click="showChangePin = false">Batal</button>
                         <button type="submit" class="primary-button">Simpan PIN Baru</button>

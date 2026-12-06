@@ -159,6 +159,7 @@ class OfftakerSaleController extends Controller
                         'subtotal' => $subtotal,
                         'cost_subtotal' => $cost,
                         'profit_subtotal' => $subtotal - $cost,
+                        'inventory_allocations' => $allocations[$index]['ranges'],
                     ];
                 }
             }

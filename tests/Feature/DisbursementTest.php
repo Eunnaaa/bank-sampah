@@ -12,59 +12,18 @@ use Tests\TestCase;
 
 class DisbursementTest extends TestCase
 {
-    public function test_resident_can_authorize_bank_transfer_withdrawal_and_admin_can_disburse(): void
+    public function test_admin_can_disburse_a_legacy_pending_bank_transfer(): void
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
-        $resident->update(['balance' => 50000]);
-        $this->issueWithdrawalKey($resident);
-
-        $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
-
-        $response = $this->post('/warga/profil/persetujuan-penarikan', [
-            'amount' => 20000,
-            'current_pin' => '1234',
-            'withdrawal_key' => self::WITHDRAWAL_KEY,
-            'channel' => 'transfer_bank',
-            'provider' => 'BCA',
-            'account_number' => '603987210432',
-            'account_holder' => 'Budi Santoso',
-        ]);
-
-        $response->assertSessionHas('withdrawal_code')
-            ->assertSessionHas('withdrawal_amount', 20000)
-            ->assertSessionHas('withdrawal_channel_label', 'Transfer Rekening Bank');
-
-        $code = session('withdrawal_code');
-        $approval = $resident->fresh()->withdrawal_approval;
-
-        $this->assertSame(20000, $approval['amount']);
-        $this->assertSame('transfer_bank', $approval['channel']);
-        $this->assertSame('Transfer BCA (603987210432) a.n Budi Santoso', $approval['channel_label']);
-        $this->assertStringNotContainsString('603987210432', $resident->fresh()->getRawOriginal('withdrawal_approval'));
-
-        // Check the withdrawal page contains the generated code and method
-        $this->get('/warga/pencairan')
-            ->assertOk()
-            ->assertSee($code)
-            ->assertSee('Transfer Rekening Bank')
-            ->assertDontSee('603987210432')
-            ->assertSee('Rp 20.000');
-
-        // Admin processes withdrawal
+        $resident->update(['balance' => 30000]);
         $admin = Profile::where('role', 'admin')->firstOrFail();
+        $transaction = $resident->transactions()->create([
+            'type' => 'withdrawal', 'total_amount' => 20000, 'officer_id' => $admin->id,
+            'balance_after' => 30000, 'resident_approved_at' => now(), 'payout_status' => Transaction::PAYOUT_PENDING,
+            'payout_channel' => 'transfer_bank', 'payout_destination' => 'Transfer BCA (603987210432) a.n Budi Santoso',
+        ]);
         $this->actingAs($admin);
 
-        $withdrawResponse = $this->post('/admin/warga/tarik', [
-            'request_id' => (string) Str::uuid(),
-            'resident_id' => $resident->id,
-            'amount' => 20000,
-            'authorization_code' => $code,
-            'admin_password' => 'admin123456',
-            'notes' => 'Pencairan saldo via transfer bank',
-        ]);
-
-        $withdrawResponse->assertSessionHas('success')->assertSessionMissing('withdrawal_receipt');
-        $transaction = Transaction::sole();
         $resolveUrl = route('admin.withdrawals.resolve', $transaction->id);
         $this->assertSame(Transaction::PAYOUT_PENDING, $transaction->payout_status);
         $this->assertStringNotContainsString('603987210432', $transaction->getRawOriginal('payout_destination'));
@@ -174,49 +133,19 @@ class DisbursementTest extends TestCase
         $this->get('/admin/audit-log?q=603987210432')->assertOk()->assertDontSee('Pengurus uji');
     }
 
-    public function test_resident_can_authorize_ewallet_withdrawal(): void
+    public function test_resident_cannot_create_a_pickup_code_for_non_cash_channels(): void
     {
         $resident = Profile::where('role', 'resident')->firstOrFail();
-        $resident->update(['balance' => 50000]);
-        $this->issueWithdrawalKey($resident);
-
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
 
-        $this->post('/warga/profil/persetujuan-penarikan', [
-            'amount' => 15000,
-            'current_pin' => '1234',
-            'withdrawal_key' => self::WITHDRAWAL_KEY,
-            'channel' => 'ewallet',
-            'provider' => 'GoPay',
-            'account_number' => '081234567890',
-            'account_holder' => 'Budi Santoso',
-        ])->assertSessionHas('withdrawal_channel_label', 'Dompet Digital (E-Wallet)');
+        foreach (['transfer_bank', 'ewallet'] as $channel) {
+            $this->post(route('warga.withdrawals.authorize'), [
+                'current_pin' => '1234', 'withdrawal_key' => self::WITHDRAWAL_KEY, 'channel' => $channel,
+                'provider' => 'BCA', 'account_number' => '12345678', 'account_holder' => 'Budi',
+            ])->assertSessionHasErrors(['channel', 'provider', 'account_number', 'account_holder']);
+        }
 
-        $approval = $resident->fresh()->withdrawal_approval;
-        $this->assertSame('ewallet', $approval['channel']);
-        $this->assertSame('GoPay (081234567890) a.n Budi Santoso', $approval['channel_label']);
-    }
-
-    public function test_validation_requires_provider_and_account_for_non_cash_channels(): void
-    {
-        $resident = Profile::where('role', 'resident')->firstOrFail();
-        $resident->update(['balance' => 50000]);
-
-        $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
-
-        $this->post('/warga/profil/persetujuan-penarikan', [
-            'amount' => 15000,
-            'current_pin' => '1234',
-            'withdrawal_key' => self::WITHDRAWAL_KEY,
-            'channel' => 'transfer_bank',
-        ])->assertSessionHasErrors(['provider', 'account_number', 'account_holder']);
-
-        $this->post('/warga/profil/persetujuan-penarikan', [
-            'amount' => 15000,
-            'current_pin' => '1234',
-            'withdrawal_key' => self::WITHDRAWAL_KEY,
-            'channel' => 'ewallet',
-        ])->assertSessionHasErrors(['provider', 'account_number', 'account_holder']);
+        $this->assertNull($resident->fresh()->withdrawal_approval);
     }
 
     public function test_disbursement_service_whatsapp_formatting(): void

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CashWithdrawalAction;
 use App\Actions\DonateBalanceAction;
 use App\Actions\ExportResidentDataAction;
 use App\Actions\SubmitDepositRequestAction;
@@ -13,18 +14,20 @@ use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
+use App\Rules\StrongPin;
 use App\Services\CollectionCalendar;
-use App\Services\DisbursementService;
+use App\Services\DepositTrend;
 use App\Services\PinLockout;
 use App\Services\QrCodeService;
 use App\Services\WithdrawalLimitService;
-use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -42,7 +45,7 @@ class ResidentDashboardController extends Controller
         return $resident;
     }
 
-    public function dashboard(Request $request): View
+    public function dashboard(Request $request, DepositTrend $depositTrend): View
     {
         $resident = $this->getResident($request);
 
@@ -65,38 +68,22 @@ class ResidentDashboardController extends Controller
 
         $qrCodeSvg = QrCodeService::generateSvg("BS:{$resident->phone_number}", 5, '#173f35', '#ffffff');
 
-        // Peringkat Warga di Lingkungan RT (kueri kalkulasi langsung tanpa memuat array seluruh id)
-        $residentRank = Profile::forTenant($resident->tenant_id)->where('role', 'resident')->active()
-            ->where('balance', '>', $resident->balance)
-            ->count() + 1;
-        $totalResidents = Profile::forTenant($resident->tenant_id)->where('role', 'resident')->active()
-            ->count();
+        $ranks = Profile::forTenant($resident->tenant_id)->where('role', 'resident')->active()->toBase()
+            ->selectRaw('count(*) as residents, count(case when balance > ? then 1 end) as ahead', [$resident->balance])
+            ->first();
+        $residentRank = (int) $ranks->ahead + 1;
+        $totalResidents = (int) $ranks->residents;
 
-        // Tren Penimbangan 7 Hari Terakhir Nasabah (2 kueri berindeks)
-        $timezone = config('app.business_timezone');
-        $now = Carbon::now($timezone);
-        $start7Days = $now->copy()->subDays(6)->startOfDay();
-
-        $weekDeposits = $resident->transactions()->activeDeposit()
-            ->where('created_at', '>=', $start7Days->utc())
-            ->with(['items' => fn ($q) => $q->inKilograms()->select('transaction_id', 'weight')])
-            ->get(['id', 'total_amount', 'created_at']);
-
-        $dailyWeights = [];
-        foreach ($weekDeposits as $tx) {
-            $dayKey = $tx->created_at->timezone($timezone)->format('Y-m-d');
-            $dailyWeights[$dayKey] = ($dailyWeights[$dayKey] ?? 0.0) + (float) $tx->items->sum('weight');
-        }
-
-        $chartDays = collect(range(6, 0))->map(function ($daysAgo) use ($now, $dailyWeights) {
-            $day = $now->copy()->subDays($daysAgo);
+        $now = CarbonImmutable::now(config('app.business_timezone'));
+        $dailyTotals = $depositTrend->lastSevenDays($resident->transactions()->getQuery(), $now);
+        $chartDays = collect(range(6, 0))->map(function (int $daysAgo) use ($now, $dailyTotals): array {
+            $day = $now->subDays($daysAgo);
             $date = $day->format('Y-m-d');
-            $label = $day->translatedFormat('D, d/m');
 
             return [
                 'date' => $date,
-                'label' => $label,
-                'weight' => round($dailyWeights[$date] ?? 0.0, 1),
+                'label' => $day->translatedFormat('D, d/m'),
+                'weight' => round((float) ($dailyTotals->get($date)?->weight ?? 0), 1),
             ];
         });
 
@@ -190,10 +177,13 @@ class ResidentDashboardController extends Controller
             });
         }
 
-        $summaryQuery = clone $txQuery;
+        $totals = (clone $txQuery)->toBase()->selectRaw("
+            sum(case when type = 'deposit' then total_amount end) as deposited,
+            sum(case when type = 'withdrawal' then total_amount end) as withdrawn
+        ")->first();
         $transactions = $txQuery->orderByPostedAt()->paginate(10)->withQueryString();
-        $totalDeposited = (int) (clone $summaryQuery)->where('type', 'deposit')->sum('total_amount');
-        $totalWithdrawn = (int) (clone $summaryQuery)->where('type', 'withdrawal')->sum('total_amount');
+        $totalDeposited = (int) $totals->deposited;
+        $totalWithdrawn = (int) $totals->withdrawn;
 
         return view('warga.riwayat', [
             'resident' => $resident,
@@ -227,7 +217,7 @@ class ResidentDashboardController extends Controller
             'qrCodeSvg' => $qrCodeSvg,
             'qrPayload' => json_encode($qrData, JSON_UNESCAPED_SLASHES),
             'qrData' => $qrData,
-            'hasPendingPayout' => $resident->transactions()->pendingPayout()->exists(),
+            'hasPendingPayout' => $resident->transactions()->activePayout()->exists(),
         ]);
     }
 
@@ -235,22 +225,39 @@ class ResidentDashboardController extends Controller
     {
         $resident = $this->getResident($request);
         $tenant = Tenant::findOrFail($resident->tenant_id);
-        $approval = $resident->withdrawal_approval;
-        $expiresAt = $approval ? CarbonImmutable::parse($approval['expires_at']) : null;
+        $activePayout = $resident->transactions()->activePayout()->latest()->orderByDesc('id')->first();
+        $hasActiveCode = $activePayout && $resident->withdrawal_approval_expires_at?->isFuture()
+            && ($resident->withdrawal_approval['transaction_id'] ?? null) === $activePayout->id;
+        $encryptedCode = $request->session()->get('withdrawal_code');
+        $code = $hasActiveCode && is_string($encryptedCode) ? Crypt::decryptString($encryptedCode) : null;
 
         return view('warga.pencairan', [
             'resident' => $resident,
-            'activeApproval' => $expiresAt?->isFuture() ? [
-                'amount' => (int) $approval['amount'],
-                'channel' => DisbursementService::CHANNELS[$approval['channel'] ?? 'tunai'] ?? DisbursementService::CHANNELS['tunai'],
-                'expires_at' => $expiresAt->timezone(config('app.business_timezone')),
-            ] : null,
-            'withdrawals' => $resident->transactions()->where('type', 'withdrawal')->latest()->orderByDesc('id')->paginate(10),
+            'activePayout' => $activePayout,
+            'hasActiveCode' => $hasActiveCode,
+            'pickupCode' => $hasActiveCode && is_string($code) && hash_equals($resident->withdrawal_approval['code_hash'], hash('sha256', $code)) ? $code : null,
+            'withdrawals' => $resident->transactions()->where('type', 'withdrawal')
+                ->when($activePayout, fn (Builder $query): Builder => $query->whereKeyNot($activePayout->id))
+                ->latest()->orderByDesc('id')->paginate(10),
             'tenant' => $tenant,
             'remainingToday' => $limits->remainingToday($tenant, $resident),
-            'banks' => DisbursementService::BANKS,
-            'ewallets' => DisbursementService::EWALLETS,
         ]);
+    }
+
+    public function requestWithdrawal(Request $request, CashWithdrawalAction $action): RedirectResponse
+    {
+        $validated = $request->validate([
+            'amount' => ['required', 'integer', 'min:1'],
+            'current_pin' => ['required', 'digits:4'],
+            'channel' => ['nullable', 'in:tunai'],
+            'provider' => ['prohibited'],
+            'account_number' => ['prohibited'],
+            'account_holder' => ['prohibited'],
+        ]);
+
+        $action->request($this->getResident($request), (int) $validated['amount'], $validated['current_pin']);
+
+        return back()->with('success', 'Pengajuan tunai dikirim. Tunggu persetujuan pengurus.');
     }
 
     public function schedules(Request $request, CollectionCalendar $calendar): View
@@ -269,7 +276,9 @@ class ResidentDashboardController extends Controller
         $resident = $this->getResident($request);
         $notifications = $resident->notifications()->latest()->paginate(15);
         $unreadCount = $resident->unreadNotifications()->count();
-        $resident->unreadNotifications()->update(['read_at' => now()]);
+        // Hanya notifikasi yang benar-benar tampil di halaman ini yang ditandai
+        // terbaca, agar warga tidak kehilangan jejak notifikasi di halaman lain.
+        $resident->unreadNotifications()->whereIn('id', $notifications->pluck('id'))->update(['read_at' => now()]);
 
         return view('warga.pemberitahuan', ['resident' => $resident, 'notifications' => $notifications, 'unreadCount' => $unreadCount]);
     }
@@ -322,19 +331,11 @@ class ResidentDashboardController extends Controller
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    public function authorizeWithdrawal(AuthorizeWithdrawalRequest $request, PinLockout $pinLockout, WithdrawalLimitService $limits): RedirectResponse
+    public function authorizeWithdrawal(AuthorizeWithdrawalRequest $request, PinLockout $pinLockout): RedirectResponse
     {
         $validated = $request->validated();
-
-        $channel = $validated['channel'] ?? 'tunai';
-        $provider = $validated['provider'] ?? null;
-        $accountNumber = $validated['account_number'] ?? null;
-        $accountHolder = $validated['account_holder'] ?? null;
-
-        $channelLabel = DisbursementService::formatChannelLabel($channel, $provider, $accountNumber, $accountHolder);
-
         $pinError = null;
-        $code = DB::transaction(function () use ($request, $validated, $channel, $provider, $accountNumber, $accountHolder, $channelLabel, $pinLockout, $limits, &$pinError): ?string {
+        $code = DB::transaction(function () use ($validated, $request, $pinLockout, &$pinError): ?string {
             $resident = Profile::where('role', 'resident')->active()->lockForUpdate()->findOrFail($this->getResident($request)->id);
             if (! $pinLockout->verify($resident, $validated['current_pin'])) {
                 $pinError = $pinLockout->lockMessage($resident) ?? 'PIN saat ini tidak sesuai.';
@@ -346,35 +347,27 @@ class ResidentDashboardController extends Controller
                     ? 'Kunci pencairan tidak sesuai.'
                     : 'Kunci pencairan belum diterbitkan. Temui petugas RT dengan membawa kartu identitas.']);
             }
-            if ($validated['amount'] > $resident->balance) {
-                throw ValidationException::withMessages(['amount' => 'Saldo tidak mencukupi.']);
-            }
-            if ($limitError = $limits->violation(Tenant::findOrFail($resident->tenant_id), $resident, (int) $validated['amount'])) {
-                throw ValidationException::withMessages(['amount' => $limitError]);
+
+            $payout = $resident->transactions()->pendingPayout()->where('payout_channel', 'tunai')->whereNotNull('payout_approved_at')->first();
+            if (! $payout) {
+                throw ValidationException::withMessages(['payout' => 'Kode ambil hanya tersedia setelah pengurus menyetujui pengajuan tunai.']);
             }
 
             $code = strtoupper(Str::random(12));
-            $resident->withdrawal_approval = [
+            $resident->forceFill(['withdrawal_approval' => [
+                'transaction_id' => $payout->id,
                 'code_hash' => hash('sha256', $code),
-                'amount' => (int) $validated['amount'],
-                'channel' => $channel,
-                'provider' => $provider,
-                'account_number' => $accountNumber,
-                'account_holder' => $accountHolder,
-                'channel_label' => $channelLabel,
-                'approved_at' => now()->toIso8601String(),
                 'expires_at' => now()->addMinutes(10)->toIso8601String(),
-            ];
-            $resident->save();
+            ]])->save();
 
             AuditLog::create([
                 'actor_id' => $resident->id,
                 'tenant_id' => $resident->tenant_id,
                 'actor_name' => $resident->full_name,
                 'action' => 'AUTHORIZE_WITHDRAWAL',
-                'target_type' => 'profile',
-                'target_id' => $resident->id,
-                'details' => 'Persetujuan warga untuk pencairan Rp '.number_format((int) $validated['amount'], 0, ',', '.').' · '.DisbursementService::CHANNELS[$channel],
+                'target_type' => 'transaction',
+                'target_id' => $payout->id,
+                'details' => 'Warga membuat kode ambil tunai.',
                 'ip_address' => $request->ip(),
             ]);
 
@@ -385,11 +378,7 @@ class ResidentDashboardController extends Controller
             throw ValidationException::withMessages(['current_pin' => $pinError]);
         }
 
-        return back()
-            ->with('withdrawal_code', $code)
-            ->with('withdrawal_amount', (int) $validated['amount'])
-            ->with('withdrawal_channel_label', DisbursementService::CHANNELS[$channel])
-            ->with('withdrawal_channel', $channel);
+        return back()->with('withdrawal_code', Crypt::encryptString($code));
     }
 
     public function setoran(Request $request): View
@@ -531,7 +520,7 @@ class ResidentDashboardController extends Controller
                 return ['account' => 'Saldo Anda masih Rp '.number_format((int) $resident->balance, 0, ',', '.').'. Cairkan seluruh saldo sebelum menonaktifkan akun.'];
             }
 
-            if ($resident->transactions()->pendingPayout()->exists()) {
+            if ($resident->transactions()->activePayout()->exists()) {
                 return ['account' => 'Masih ada pencairan yang menunggu penyaluran dana. Tunggu sampai pengurus RT menyelesaikannya.'];
             }
 
@@ -582,7 +571,7 @@ class ResidentDashboardController extends Controller
 
             $request->validate([
                 'current_pin' => 'required|digits:4',
-                'new_pin' => 'required|digits:4|confirmed',
+                'new_pin' => ['required', 'digits:4', 'confirmed', new StrongPin],
             ], [
                 'current_pin.digits' => 'PIN saat ini harus terdiri dari 4 digit.',
                 'new_pin.digits' => 'PIN baru harus terdiri dari 4 digit.',

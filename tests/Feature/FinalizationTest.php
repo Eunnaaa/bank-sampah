@@ -65,7 +65,7 @@ class FinalizationTest extends TestCase
         $token = $resident->issueActivationToken();
 
         $this->post('/daftar', [
-            'token' => $token, 'pin' => '4567', 'pin_confirmation' => '4567',
+            'token' => $token, 'pin' => '2468', 'pin_confirmation' => '2468',
             'tenant_id' => Tenant::where('code', 'bs-rt05-rw08')->value('id'),
             'role' => 'admin', 'full_name' => 'Identitas Palsu', 'phone_number' => '081000000000',
         ])->assertRedirect(route('warga.dashboard'));
@@ -74,7 +74,7 @@ class FinalizationTest extends TestCase
         $this->assertSame('resident', $resident->fresh()->role);
         $this->assertSame('Keluarga Budi Santoso', $resident->fresh()->full_name);
         $this->assertDatabaseCount('profiles', 3);
-        $this->assertTrue(Hash::check('4567', $resident->fresh()->pin_hash));
+        $this->assertTrue(Hash::check('2468', $resident->fresh()->pin_hash));
         $this->assertNull($resident->fresh()->activation_token_hash);
         $this->assertAuthenticatedAs($resident);
     }
@@ -86,14 +86,14 @@ class FinalizationTest extends TestCase
         $expired = $resident->issueActivationToken();
         $resident->update(['activation_expires_at' => now()->subMinute()]);
 
-        $this->postJson('/daftar', ['token' => $expired, 'pin' => '4567', 'pin_confirmation' => '4567'])
+        $this->postJson('/daftar', ['token' => $expired, 'pin' => '2468', 'pin_confirmation' => '2468'])
             ->assertUnprocessable()->assertJsonValidationErrors('token');
         $this->assertNull($resident->fresh()->pin_hash);
         $valid = $resident->issueActivationToken();
         $this->assertNotSame($valid, $resident->fresh()->activation_token_hash);
-        $this->post('/daftar', ['token' => $valid, 'pin' => '4567', 'pin_confirmation' => '4567'])->assertRedirect();
+        $this->post('/daftar', ['token' => $valid, 'pin' => '2468', 'pin_confirmation' => '2468'])->assertRedirect();
         $hash = $resident->fresh()->pin_hash;
-        $this->postJson('/daftar', ['token' => $valid, 'pin' => '9876', 'pin_confirmation' => '9876'])
+        $this->postJson('/daftar', ['token' => $valid, 'pin' => '1357', 'pin_confirmation' => '1357'])
             ->assertUnprocessable();
         $this->assertSame($hash, $resident->fresh()->pin_hash);
         $this->assertSame(1, AuditLog::where('action', 'RESIDENT_PIN_ACTIVATED')->count());
@@ -265,12 +265,19 @@ class FinalizationTest extends TestCase
         $this->get('/')->assertOk()->assertViewHas('report', fn ($report) => $report['totalAmount'] == 1000);
         $this->actingAs($admin)->get('/admin/laporan?period=month')->assertOk()->assertViewHas('totalDeposit', 1000);
         $this->get('/admin/laporan?period=today')->assertOk()->assertViewHas('totalDeposit', 1000);
-        $this->get('/admin')->assertOk()->assertViewHas('chartDays', fn ($days) => $days->last()['weight'] == 2);
+        $this->get('/admin')->assertOk()->assertViewHas('chartDays', fn ($days): bool => $days->count() === 7
+            && $days->slice(-2)->pluck('amount')->all() === [9000, 1000]
+            && $days->slice(-2)->pluck('weight')->all() === [1.0, 2.0]);
         $csv = $this->get('/admin/laporan/export-ledger?period=today')->assertOk()->streamedContent();
 
         $this->assertStringContainsString('SESUDAH_BATAS', $csv);
         $this->assertStringContainsString('2026-12-01 00:00:00', $csv);
         $this->assertStringNotContainsString('SEBELUM_BATAS', $csv);
+
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])->get('/warga/dashboard')->assertOk()
+            ->assertViewHas('chartDays', fn ($days): bool => $days->slice(-2)->pluck('weight', 'date')->all() === [
+                '2026-11-30' => 1.0, '2026-12-01' => 2.0,
+            ]);
     }
 
     #[TestWith(['3months'])]

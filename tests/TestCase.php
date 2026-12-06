@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Models\Profile;
+use App\Models\Transaction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Hash;
@@ -30,6 +31,17 @@ abstract class TestCase extends BaseTestCase
         $resident->save();
 
         return $code;
+    }
+
+    protected function approvedCashWithdrawal(Profile $resident, int $amount): Transaction
+    {
+        $resident->decrement('balance', $amount);
+
+        return $resident->transactions()->create([
+            'type' => 'withdrawal', 'total_amount' => $amount, 'balance_after' => $resident->balance,
+            'payout_status' => Transaction::PAYOUT_PENDING, 'payout_channel' => 'tunai',
+            'payout_approved_at' => now(), 'resident_approved_at' => now(),
+        ]);
     }
 
     protected function beforeRefreshingDatabase(): void
