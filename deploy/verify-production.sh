@@ -26,6 +26,20 @@ service_active() {
   fi
 }
 
+local_up_status() {
+  local app_url="${APP_URL%/}"
+
+  if [[ "${app_url}" =~ ^https://([^/:]+)(:([0-9]+))?$ ]]; then
+    local host="${BASH_REMATCH[1]}"
+    local port="${BASH_REMATCH[3]:-443}"
+    curl -skS -o /dev/null -w '%{http_code}' --max-time 15 \
+      --resolve "${host}:${port}:127.0.0.1" \
+      "https://${host}:${port}/up" || true
+  else
+    curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1/up || true
+  fi
+}
+
 echo "==> Verifikasi file dan environment aplikasi"
 if [[ -f .env ]]; then
   pass ".env ditemukan"
@@ -76,8 +90,9 @@ else
 fi
 
 echo "==> Verifikasi database dan migrasi"
-if php artisan migrate:status --no-interaction >/tmp/bank-sampah-migrate-status.$$ 2>/dev/null; then
-  if grep -qiE '\bPending\b' /tmp/bank-sampah-migrate-status.$$; then
+MIGRATE_STATUS_FILE="$(mktemp)"
+if php artisan migrate:status --no-interaction >"${MIGRATE_STATUS_FILE}" 2>/dev/null; then
+  if grep -qiE '\bPending\b' "${MIGRATE_STATUS_FILE}"; then
     fail "masih ada migrasi Pending"
   else
     pass "semua migrasi sudah dijalankan"
@@ -85,7 +100,7 @@ if php artisan migrate:status --no-interaction >/tmp/bank-sampah-migrate-status.
 else
   fail "php artisan migrate:status gagal; cek koneksi database"
 fi
-rm -f /tmp/bank-sampah-migrate-status.$$
+rm -f "${MIGRATE_STATUS_FILE}"
 
 echo "==> Verifikasi permission storage"
 for dir in storage bootstrap/cache; do
@@ -139,11 +154,11 @@ else
 fi
 
 echo "==> Verifikasi HTTP lokal dan publik"
-LOCAL_STATUS="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1/up || true)"
-if [[ "${LOCAL_STATUS}" =~ ^[23] ]]; then
-  pass "http://127.0.0.1/up merespons HTTP ${LOCAL_STATUS}"
+LOCAL_STATUS="$(local_up_status)"
+if [[ "${LOCAL_STATUS}" == "200" ]]; then
+  pass "health check lokal /up merespons HTTP ${LOCAL_STATUS}"
 else
-  fail "http://127.0.0.1/up tidak sehat (HTTP '${LOCAL_STATUS}')"
+  fail "health check lokal /up tidak sehat (HTTP '${LOCAL_STATUS}')"
 fi
 
 if [[ "${APP_URL}" =~ ^https?:// ]]; then

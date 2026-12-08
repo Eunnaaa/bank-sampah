@@ -7,6 +7,11 @@ DB_NAME="${DB_NAME:-bank_sampah}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/bank-sampah}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 
+if [[ ! "${RETENTION_DAYS}" =~ ^[0-9]+$ ]]; then
+  echo "RETENTION_DAYS harus berupa angka bulat." >&2
+  exit 1
+fi
+
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Backup harus dijalankan sebagai root agar dapat membaca semua artefak dan menjalankan pg_dump sebagai postgres." >&2
   exit 1

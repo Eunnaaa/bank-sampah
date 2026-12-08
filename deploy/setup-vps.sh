@@ -171,7 +171,7 @@ systemctl restart postgresql
 if [[ -z "${DB_PASS}" ]]; then
   EXISTING_DB_PASS=""
   if [[ -f "${APP_DIR}/.env" ]]; then
-    EXISTING_DB_PASS="$(sed -nE 's/^DB_PASSWORD=//p' "${APP_DIR}/.env" | tail -1 | tr -d '\r')"
+    EXISTING_DB_PASS="$(sed -nE 's/^DB_PASSWORD=//p' "${APP_DIR}/.env" | tail -1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
   fi
   DB_PASS="${EXISTING_DB_PASS:-$(openssl rand -hex 20)}"
 fi
@@ -208,6 +208,8 @@ fi
 if [[ -n "${FONNTE_TOKEN_VALUE}" ]]; then
   set_env FONNTE_TOKEN "${FONNTE_TOKEN_VALUE}"
 fi
+chown root:www-data .env
+chmod 640 .env
 
 COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction
 php artisan key:ensure --no-interaction
@@ -216,7 +218,7 @@ php artisan storage:link --no-interaction || true
 php artisan optimize --no-interaction
 
 chown -R www-data:www-data "${APP_DIR}/storage" "${APP_DIR}/bootstrap/cache"
-chmod -R ug+rwx "${APP_DIR}/storage" "${APP_DIR}/bootstrap/cache"
+chmod -R u+rwX,g+rwX,o-rwx "${APP_DIR}/storage" "${APP_DIR}/bootstrap/cache"
 
 echo "==> [6/8] Mengonfigurasi PHP-FPM, Nginx, Supervisor, & Cron Scheduler..."
 POOL_DIR="/etc/php/${PHP_VER}/fpm/pool.d"
