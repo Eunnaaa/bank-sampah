@@ -7,6 +7,8 @@ use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\WasteCategory;
 use App\Services\PublicSiteCache;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -81,6 +83,41 @@ class PublicSiteCacheTest extends TestCase
 
         $this->assertSame(2, $cache->remember($tenant->id, 'probe', fn (): int => 2), 'Tenant yang diinvalidasi harus komputasi ulang.');
         $this->assertSame(1, $cache->remember($other->id, 'probe', fn (): int => 2), 'Tenant lain tidak boleh ikut terinvalidasi.');
+    }
+
+    public function test_cached_payloads_survive_database_driver_serialization(): void
+    {
+        // Driver cache produksi adalah database, yang menyimpan nilai dengan serialize().
+        // Driver array pada pengujian tidak pernah menserialisasi, sehingga objek model
+        // yang tercache hanya gagal di produksi (objek __PHP_Incomplete_Class). Kontrak:
+        // semua payload cache publik harus array/skalar polos yang selamat round-trip.
+        $tenant = Tenant::where('code', config('app.public_tenant_code'))->firstOrFail();
+        $month = Carbon::now(config('app.business_timezone'))->format('Y-m');
+
+        $this->get('/')->assertOk();
+        $this->get('/syarat-ketentuan')->assertOk();
+
+        // Kunjungan kedua menyusun ulang model dari array cache (hydrate) —
+        // jalur inilah yang harus tetap merender dengan benar.
+        $this->get('/')->assertOk();
+        $this->get('/syarat-ketentuan')->assertOk();
+
+        foreach (["pub:{$tenant->id}:v0:home:{$month}", "pub:{$tenant->id}:v0:terms"] as $key) {
+            $cached = Cache::get($key);
+            $this->assertNotNull($cached, "Key {$key} harus terisi setelah kunjungan pertama.");
+            $this->assertContainsNoObjects($cached, $key);
+            $this->assertEquals($cached, unserialize(serialize($cached)), "Payload {$key} harus selamat round-trip serialize.");
+        }
+    }
+
+    private function assertContainsNoObjects(mixed $value, string $path): void
+    {
+        $this->assertFalse(is_object($value), "{$path} mengandung objek ".(is_object($value) ? get_class($value) : '').' — payload cache harus array polos.');
+        if (is_array($value)) {
+            foreach ($value as $childKey => $child) {
+                $this->assertContainsNoObjects($child, "{$path}.{$childKey}");
+            }
+        }
     }
 
     private function countQueries(callable $act): int

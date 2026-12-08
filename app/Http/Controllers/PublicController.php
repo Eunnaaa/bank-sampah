@@ -6,6 +6,7 @@ use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
+use App\Models\WasteCategory;
 use App\Services\PublicSiteCache;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,11 +24,21 @@ class PublicController extends Controller
         // Bulan menjadi bagian kunci agar total berganti sendiri saat pergantian bulan.
         $month = Carbon::now(config('app.business_timezone'))->format('Y-m');
         $payload = $tenant
-            ? $this->publicCache->remember($tenant->id, "home:{$month}", fn (): array => $this->homePayload($tenant))
+            ? $this->publicCache->remember($tenant->id, "home:{$month}", function () use ($tenant): array {
+                $fresh = $this->homePayload($tenant);
+
+                // Hanya array polos yang boleh masuk cache: driver database menserialisasi
+                // nilai, dan objek model berseri rapuh di lintas deploy/opcache.
+                return ['categories' => $fresh['categories']->toArray(), 'report' => $fresh['report']];
+            })
             : $this->homePayload(null);
 
+        $categories = $payload['categories'] instanceof Collection
+            ? $payload['categories']
+            : WasteCategory::hydrate($payload['categories']);
+
         return view('home', [
-            'categories' => $payload['categories'],
+            'categories' => $categories,
             'report' => $payload['report'],
             'tenant' => $tenant,
         ]);
@@ -86,11 +97,12 @@ class PublicController extends Controller
     public function terms()
     {
         $tenant = Tenant::where('status', 'active')->where('code', config('app.public_tenant_code'))->first();
-        $guidedCategories = $tenant
+        $guidedRows = $tenant
             ? $this->publicCache->remember($tenant->id, 'terms', fn () => $tenant->wasteCategories()->where('is_active', true)
                 ->where(fn (Builder $query): Builder => $query->whereNotNull('acceptance_criteria')->orWhereNotNull('preparation_guide'))
-                ->orderBy('name')->get())
-            : collect();
+                ->orderBy('name')->get()->toArray())
+            : [];
+        $guidedCategories = $guidedRows === [] ? collect() : WasteCategory::hydrate($guidedRows);
 
         return view('syarat-ketentuan', compact('guidedCategories'));
     }
