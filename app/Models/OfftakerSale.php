@@ -85,4 +85,14 @@ class OfftakerSale extends Model
     {
         return $this->hasMany(OfftakerSaleItem::class, 'offtaker_sale_id');
     }
+
+    /**
+     * Total kuantitas per satuan, misalnya "12 kg · 5 liter". Kolom total_weight menjumlahkan semua satuan sehingga tidak dipakai untuk tampilan.
+     */
+    public function quantitySummary(): string
+    {
+        return $this->items->groupBy(fn (OfftakerSaleItem $item): string => $item->category?->unit ?? 'kg')
+            ->map(fn ($items, string $unit): string => rtrim(rtrim(number_format(abs((float) $items->sum('weight')), 2, ',', '.'), '0'), ',').' '.$unit)
+            ->implode(' · ');
+    }
 }

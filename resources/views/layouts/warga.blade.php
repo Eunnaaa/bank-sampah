@@ -12,7 +12,7 @@
 <body @if(session('shared_device')) data-shared-device @endif>
 @if(session('shared_device'))
 <form id="shared-device-logout" action="{{ route('warga.logout') }}" method="POST" hidden>@csrf</form>
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     (() => {
         const idleLimit = {{ \App\Http\Middleware\ResidentAuthMiddleware::SHARED_DEVICE_IDLE_SECONDS }} * 1000;
         let timer;
@@ -72,11 +72,6 @@
                     <span><x-icon name="dollar-sign" size="18" /></span>
                     <span>Pencairan</span>
                     @if(request()->routeIs('warga.withdrawals.*'))<i></i>@endif
-                </a>
-                <a href="{{ route('warga.profil') }}" class="{{ request()->routeIs('warga.profil') ? 'active' : '' }}">
-                    <span><x-icon name="credit-card" size="18" /></span>
-                    <span>Kartu QR &amp; Profil</span>
-                    @if(request()->routeIs('warga.profil'))<i></i>@endif
                 </a>
             </nav>
 

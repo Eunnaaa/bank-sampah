@@ -1,7 +1,12 @@
 @extends('layouts.admin')
 
 @section('admin_content')
-<div class="reports-page" x-data="reportsManager()">
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('reportsManager', () => window.SiBank.receiptViewer(
+    {{ Js::from(route('admin.transactions.show', '00000000-0000-0000-0000-000000000000')) }}
+)));
+</script>
+<div class="reports-page" x-data="reportsManager">
     <div class="page-header">
         <div>
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
@@ -17,7 +22,6 @@
                class="primary-button">
                 <span aria-hidden="true"><x-icon name="download" size="14" /></span> Unduh Semua Pembukuan (Excel)
             </a>
-            @can('admin-only')
             <a href="{{ route('admin.reports.export-csv', $range) }}"
                class="csv-button"
                style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
@@ -28,7 +32,6 @@
                style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
                 <x-icon name="bar-chart" size="14" /> Unduh Buku Besar Kas (CSV)
             </a>
-            @endcan
         </div>
     </div>
 
@@ -73,14 +76,12 @@
     <div class="table-card" style="background: #fff; border-radius: 12px; border: 1px solid var(--border-color); overflow-x: auto; margin-top: 24px;">
         <div style="padding: 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <h3 style="margin: 0;">Rekapitulasi Volume Per Komoditas</h3>
-            @can('admin-only')
             <a href="{{ route('admin.reports.export-pdf', $range) }}"
                class="btn-outline-small"
                style="padding: 4px 10px; font-size: 0.8rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;"
                title="Unduh rekapitulasi komoditas format PDF">
                 <x-icon name="file-text" size="13" /> Unduh PDF
             </a>
-            @endcan
         </div>
         <table class="admin-table" style="width: 100%; border-collapse: collapse; min-width: 650px;">
             <thead>
@@ -112,14 +113,12 @@
                 <small style="color: #64748b;">Rincian transaksi masuk &amp; keluar untuk periode terpilih</small>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
-                @can('admin-only')
                 <a href="{{ route('admin.reports.export-ledger-pdf', $range) }}"
                    class="btn-outline-small"
                    style="padding: 4px 10px; font-size: 0.8rem; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;"
                    title="Unduh buku besar kas format PDF">
                     <x-icon name="file-text" size="13" /> Unduh PDF
                 </a>
-                @endcan
                 <a href="{{ route('admin.reports.index', [...request()->only('period', 'from', 'to')]) }}" class="btn-outline-small {{ !request('type') ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Semua Jenis</a>
                 <a href="{{ route('admin.reports.index', [...request()->only('period', 'from', 'to'), 'type' => 'deposit']) }}" class="btn-outline-small {{ request('type') === 'deposit' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Setoran Sahaja</a>
                 <a href="{{ route('admin.reports.index', [...request()->only('period', 'from', 'to'), 'type' => 'withdrawal']) }}" class="btn-outline-small {{ request('type') === 'withdrawal' ? 'active' : '' }}" style="padding: 4px 10px; font-size: 0.8rem;">Pencairan Sahaja</a>
@@ -214,45 +213,45 @@
                 <div x-show="isLoadingReceipt" style="text-align: center; padding: 20px; color: #64748b;">
                     Memuat data transaksi...
                 </div>
-                <div x-show="!isLoadingReceipt && receiptData">
+                <div x-show="hasReceipt">
                     <div style="background: #f8faf8; border: 1px solid #e2e8f0; padding: 14px; border-radius: 8px; font-size: 0.88rem; line-height: 1.6;">
                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                             <span>Tanggal:</span>
-                            <strong x-text="receiptData?.date"></strong>
+                            <strong x-text="receipt.date"></strong>
                         </div>
-                        <div x-show="receiptData?.reversalOfId">
-                            <p><strong x-text="receiptData?.type === 'deposit' ? 'Setoran asal' : 'Pencairan asal'"></strong> <span x-text="receiptData?.reversalOfId"></span></p>
-                            <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
+                        <div x-show="isReversal">
+                            <p><strong x-text="reversalOriginLabel"></strong> <span x-text="receipt.reversalOfId"></span></p>
+                            <p><strong>Alasan koreksi</strong> <span x-text="receipt.notes"></span></p>
                         </div>
                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                             <span>Nasabah:</span>
-                            <strong x-text="receiptData?.residentName"></strong>
+                            <strong x-text="receipt.residentName"></strong>
                         </div>
                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                             <span>Alamat:</span>
-                            <span x-text="receiptData?.householdCode"></span>
+                            <span x-text="receipt.householdCode"></span>
                         </div>
                         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                             <span>Petugas:</span>
-                            <span x-text="receiptData?.officerName"></span>
+                            <span x-text="officerName"></span>
                         </div>
 
                         <div style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px;">
-                            <template x-for="(it, i) in receiptData?.items" :key="i">
+                            <template x-for="(it, i) in receiptItems" :key="i">
                                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                                    <span x-text="`${it.name} (${it.weight} ${it.unit})`"></span>
-                                    <strong x-text="'Rp ' + Number(it.subtotal).toLocaleString('id-ID')"></strong>
+                                    <span x-text="itemShortLabel(it)"></span>
+                                    <strong x-text="itemSubtotal(it)"></strong>
                                 </div>
                             </template>
                         </div>
 
                         <div style="border-top: 1px solid #94a3b8; margin-top: 10px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 1rem; color: #166534;">
                             <strong>Total Transaksi:</strong>
-                            <strong x-text="'Rp ' + Number(receiptData?.totalAmount).toLocaleString('id-ID')"></strong>
+                            <strong x-text="totalText"></strong>
                         </div>
                         <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.9rem; color: #15803d;">
                             <span>Saldo Setelah Transaksi:</span>
-                            <strong x-text="receiptData?.newBalance == null ? 'Tidak tersedia untuk transaksi lama' : 'Rp ' + Number(receiptData.newBalance).toLocaleString('id-ID')"></strong>
+                            <strong x-text="newBalanceText"></strong>
                         </div>
                     </div>
                 </div>
@@ -267,42 +266,5 @@
     </dialog>
 </div>
 
-<script>
-(function() {
-    function setupReportsManager() {
-        if (!window.Alpine) return;
-        Alpine.data('reportsManager', () => ({
-            showReceiptModal: false,
-            receiptData: null,
-            isLoadingReceipt: false,
 
-            async viewReceipt(txId) {
-                this.isLoadingReceipt = true;
-                this.showReceiptModal = true;
-                try {
-                    const resp = await fetch('/admin/transaksi/' + txId);
-                    const json = await resp.json();
-                    if (json.success) {
-                        this.receiptData = json.data;
-                    }
-                } catch (e) {
-                    console.error('Gagal mengambil data struk transaksi', e);
-                } finally {
-                    this.isLoadingReceipt = false;
-                }
-            },
-
-            get waUrl() {
-                return this.receiptData?.whatsappUrl || '#';
-            }
-        }));
-    }
-
-    if (window.Alpine) {
-        setupReportsManager();
-    } else {
-        document.addEventListener('alpine:init', setupReportsManager);
-    }
-})();
-</script>
 @endsection

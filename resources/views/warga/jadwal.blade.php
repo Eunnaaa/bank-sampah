@@ -20,7 +20,7 @@
             <div>
                 <span style="font-size: 0.75rem; font-weight: 700; letter-spacing: .06em; color: #c9ec72;">JADWAL TERDEKAT</span>
                 <h2 id="next-schedule-title" style="margin: 2px 0 4px; font-size: 1.1rem; color: #ffffff;">{{ $nextSchedule->title }}</h2>
-                <p style="margin: 0; color: #d5e3da;">{{ $nextSchedule->collection_date->translatedFormat('l') }}, {{ $nextSchedule->timeRange() }} · {{ $nextSchedule->location }}</p>
+                <p style="margin: 0; color: #d5e3da;">{{ $nextSchedule->collection_date->translatedFormat('l') }}, {{ $nextSchedule->timeRange() }} · {{ $nextSchedule->location }} · Petugas: {{ $nextSchedule->officerLabel() }}</p>
                 @if($nextSchedule->notes)<p style="margin: 6px 0 0; color: #d5e3da; font-size: 0.9rem;">{{ $nextSchedule->notes }}</p>@endif
             </div>
         </section>
@@ -44,7 +44,7 @@
                         <h3 style="margin: 0 0 2px; font-size: 1rem; color: #10382d;">{{ $schedule->title }}
                             <span @class(['cal-status', $schedule->status]) style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 6px;">{{ $schedule->statusLabel() }}</span>
                         </h3>
-                        <p style="margin: 0; color: #17251f;">{{ $schedule->timeRange() }} · {{ $schedule->location }}</p>
+                        <p style="margin: 0; color: #17251f;">{{ $schedule->timeRange() }} · {{ $schedule->location }} · Petugas: {{ $schedule->officerLabel() }}</p>
                         @if($schedule->notes)<p style="margin: 4px 0 0; color: #5d6b63; font-size: 0.88rem;">{{ $schedule->notes }}</p>@endif
                     </div>
                 </article>

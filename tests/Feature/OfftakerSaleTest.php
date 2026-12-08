@@ -199,6 +199,39 @@ class OfftakerSaleTest extends TestCase
             ->assertViewHas('inventorySummary', fn ($summary): bool => $summary->contains('category_id', $category->id));
     }
 
+    public function test_warehouse_marks_ready_to_haul_from_each_commoditys_own_threshold(): void
+    {
+        $admin = $this->getAdmin();
+        $oil = WasteCategory::factory()->create(['tenant_id' => $admin->tenant_id, 'name' => 'Jelantah Uji', 'unit' => 'liter', 'ready_threshold' => 20]);
+        $metal = WasteCategory::factory()->create(['tenant_id' => $admin->tenant_id, 'name' => 'Logam Uji', 'unit' => 'kg', 'ready_threshold' => null]);
+        $this->deposit($admin, $oil, 25);
+        $this->deposit($admin, $metal, 60);
+
+        $this->actingAs($admin)->get(route('admin.sales.index'))->assertOk()
+            ->assertSee('Siap Angkut (≥20 liter)')
+            ->assertViewHas('inventorySummary', fn ($summary): bool => $summary->firstWhere('category_id', $oil->id)['is_ready_to_haul'] === true
+                && $summary->firstWhere('category_id', $metal->id)['is_ready_to_haul'] === false);
+    }
+
+    public function test_sale_receipt_totals_quantities_per_unit(): void
+    {
+        $admin = $this->getAdmin();
+        $plastic = WasteCategory::forTenant($admin->tenant_id)->where('unit', 'kg')->firstOrFail();
+        $oil = WasteCategory::forTenant($admin->tenant_id)->where('unit', 'liter')->firstOrFail();
+        $this->deposit($admin, $plastic, 5);
+        $this->deposit($admin, $oil, 5);
+
+        $this->actingAs($admin)->post(route('admin.sales.store'), [
+            'request_id' => (string) Str::uuid(), 'buyer_name' => 'CV Maju', 'sale_date' => now(config('app.business_timezone'))->toDateString(),
+            'items' => [
+                ['category_id' => $plastic->id, 'weight' => 2, 'selling_price_per_unit' => 5000],
+                ['category_id' => $oil->id, 'weight' => 3, 'selling_price_per_unit' => 7000],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->get(route('admin.sales.show', OfftakerSale::sole()))->assertOk()->assertSee('2 kg · 3 liter');
+    }
+
     public function test_sale_holds_a_lock_that_blocks_a_second_connection_during_the_write(): void
     {
         $admin = $this->getAdmin();

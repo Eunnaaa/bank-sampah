@@ -46,6 +46,62 @@ class ReportExportTest extends TestCase
             ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
+    public function test_guest_cannot_download_a_resident_workbook(): void
+    {
+        $this->get('/warga/riwayat/pembukuan.xlsx')->assertRedirect(route('warga.login'));
+    }
+
+    public function test_resident_workbook_exports_all_matching_posted_transactions_for_the_signed_in_resident(): void
+    {
+        $this->travelTo(now(config('app.business_timezone'))->startOfMonth()->addDays(7));
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $other = Profile::factory()->create(['tenant_id' => $resident->tenant_id]);
+        $category = WasteCategory::forTenant($resident->tenant_id)->whereLike('name', 'Kardus%')->firstOrFail();
+        $deposit = app(RecordDepositAction::class)->execute($resident->id, $this->admin->id, [
+            ['category_id' => $category->id, 'weight' => 5],
+        ], '=1+1 <&');
+        $matching = ['type' => 'deposit', 'total_amount' => 1000, 'notes' => 'Kardus'];
+        for ($row = 0; $row < 10; $row++) {
+            $resident->transactions()->create($matching);
+        }
+        $resident->transactions()->create(['notes' => 'Kardus bulan lalu'] + $matching)
+            ->forceFill(['created_at' => now()->subMonth()])->save();
+        $resident->transactions()->create(['notes' => 'Plastik saja'] + $matching);
+        $resident->transactions()->create(['type' => 'withdrawal', 'total_amount' => 500, 'notes' => 'Kardus dibayar']);
+        $resident->transactions()->create([
+            'type' => 'withdrawal', 'total_amount' => 700, 'notes' => 'Kardus menunggu', 'payout_status' => Transaction::PAYOUT_REQUESTED,
+        ]);
+        $other->transactions()->create(['notes' => 'Kardus warga lain'] + $matching);
+        $filters = ['type' => 'all', 'period' => 'month', 'q' => 'Kardus'];
+        $this->withSession(['resident_id' => $resident->id])->get(route('warga.riwayat', $filters))
+            ->assertOk()->assertSee(route('warga.riwayat.export', $filters));
+
+        $response = $this->get(route('warga.riwayat.export', $filters + ['page' => 2, 'resident_id' => $other->id]));
+
+        $response->assertOk()->assertDownload()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        $path = $response->baseResponse->getFile()->getPathname();
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path));
+        try {
+            $sheet = $this->workbookXml($zip, 'xl/worksheets/sheet1.xml');
+            $this->assertCount(12, $sheet->xpath('//s:row[@r >= 6]'));
+            $this->assertSame([], $sheet->xpath('//s:f'));
+            $this->assertSame('=1+1 <&', (string) $sheet->xpath('//s:c[starts-with(@r, "H")]/s:is/s:t[text() = "=1+1 <&"]')[0]);
+            $this->assertNotEmpty($sheet->xpath('//s:c[starts-with(@r, "E")]/s:v[text() = "'.$deposit['total_amount'].'"]'));
+            $this->assertNotEmpty($sheet->xpath('//s:c[starts-with(@r, "E")]/s:v[text() = "-500"]'));
+            $this->assertStringNotContainsString('Kardus warga lain', $sheet->asXML());
+            $this->assertStringNotContainsString('Kardus menunggu', $sheet->asXML());
+            $this->assertStringNotContainsString('Kardus bulan lalu', $sheet->asXML());
+            $this->assertStringNotContainsString('Plastik saja', $sheet->asXML());
+        } finally {
+            $zip->close();
+            unlink($path);
+        }
+    }
+
     #[TestWith(['admin'])]
     #[TestWith(['officer'])]
     public function test_excel_workbook_reconciles_tenant_accounts_and_keeps_user_text_out_of_formulas(string $role): void

@@ -186,6 +186,22 @@ class ResidentPortalTest extends TestCase
         $response->assertSee('KARTU DIGITAL NASABAH');
     }
 
+    public function test_transaction_history_receipt_button_runs_on_the_csp_build_of_alpine(): void
+    {
+        $category = WasteCategory::where('tenant_id', $this->tenant->id)->firstOrFail();
+        $deposit = (new RecordDepositAction)->execute($this->resident->id, $this->officer->id, [['category_id' => $category->id, 'weight' => 2]]);
+
+        $response = $this->withSession(['resident_id' => $this->resident->id])->get('/warga/riwayat');
+
+        $response->assertOk()
+            ->assertSee('js/alpine-csp-3.17.5.min.js', false)
+            ->assertDontSee('js/alpine-3.17.5.min.js', false)
+            ->assertSee('x-data="residentHistory"', false)
+            ->assertSee('@click="openReceipt(\''.$deposit['transaction_id'].'\')"', false);
+        $this->getJson(route('warga.transactions.show', $deposit['transaction_id']))->assertOk()
+            ->assertJsonPath('data.id', $deposit['transaction_id']);
+    }
+
     public function test_resident_can_view_transaction_history_with_filters(): void
     {
         $response = $this->withSession(['resident_id' => $this->resident->id])

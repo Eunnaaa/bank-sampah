@@ -34,12 +34,14 @@
                 <span class="terms-num">02</span>
                 <h2>SOP Pencairan Saldo</h2>
             </div>
-            <p>Pengajuan baru dicairkan tunai di Pos RT.</p>
+            <p>Pengajuan dicairkan tunai di Pos RT, atau ditransfer ke rekening warga yang sudah diverifikasi petugas.</p>
             <ul>
                 <li>Petugas memeriksa identitas dan menerbitkan kunci pencairan dari menu Warga.</li>
                 <li>Warga mengajukan nominal dengan PIN. Pengurus menyetujui pengajuan di menu Pencairan setelah memeriksa uang tunai yang tersedia dan pecahannya. Persetujuan menahan saldo.</li>
                 <li>Di pos, periksa identitas warga dan minta kode ambil sekali pakai yang ia buat dengan PIN dan kunci pencairan. Kode berlaku 10 menit.</li>
                 <li>Hitung uang bersama warga dan pilih <strong>Tandai Sudah Diserahkan</strong> saat menyerahkan dana. Jika batal, pilih alasan agar saldo dikembalikan.</li>
+                <li>Untuk rekening transfer, petugas mencocokkan kartu identitas warga dengan buku tabungan atau aplikasi bank, lalu memilih <strong>Verifikasi Rekening</strong> di menu Warga.</li>
+                <li>Untuk pencairan transfer, kirim dana ke rekening yang tertera, lalu unggah bukti transfer dan pilih <strong>Tandai Sudah Ditransfer</strong>. Catat biaya transfer bank sebagai biaya di Buku Kas.</li>
             </ul>
         </article>
 

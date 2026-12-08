@@ -2,6 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Transaction;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
 class DisbursementService
 {
     public const CHANNELS = [
@@ -48,6 +52,27 @@ class DisbursementService
         }
 
         return 'Tunai di Posko RT';
+    }
+
+    /**
+     * Samarkan setiap deret angka panjang (nomor rekening) dan sisakan 4 digit terakhir.
+     */
+    public static function maskAccountNumber(string $text): string
+    {
+        return preg_replace_callback('/\d{5,}/', fn (array $digits): string => '••••'.substr($digits[0], -4), $text);
+    }
+
+    /**
+     * Tampilkan bukti transfer dari penyimpanan privat. Gambar dibuka di peramban, PDF diunduh.
+     */
+    public static function proofResponse(Transaction $transaction): StreamedResponse
+    {
+        $disk = Storage::disk('local');
+        abort_unless($transaction->payout_proof_path !== null && $disk->exists($transaction->payout_proof_path), 404);
+        $extension = pathinfo($transaction->payout_proof_path, PATHINFO_EXTENSION);
+
+        return $disk->response($transaction->payout_proof_path, "bukti-transfer-{$transaction->id}.{$extension}",
+            ['Cache-Control' => 'private, no-store'], $extension === 'pdf' ? 'attachment' : 'inline');
     }
 
     /**
@@ -113,6 +138,8 @@ class DisbursementService
             ."👤 *Nasabah:* {$name}\n"
             ."💰 *Nominal Dicairkan:* Rp {$amount}\n"
             ."💳 *Metode:* {$channelLabel}\n"
+            .(! empty($receipt['destinationLabel']) ? "🏧 *Rekening Tujuan:* {$receipt['destinationLabel']}\n" : '')
+            .(! empty($receipt['payoutReference']) ? "🔖 *No. Referensi:* {$receipt['payoutReference']}\n" : '')
             ."🏦 *Sisa Saldo Tabungan:* Rp {$newBalance}\n"
             ."📅 *Waktu Pencairan:* {$date} WIB\n"
             ."✍️ *Petugas Pengesah:* {$officer}\n"

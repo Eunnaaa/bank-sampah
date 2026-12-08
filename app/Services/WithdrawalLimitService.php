@@ -12,11 +12,17 @@ class WithdrawalLimitService
     /**
      * Alasan penolakan jika nominal melanggar aturan pencairan RT, atau null jika diperbolehkan.
      * Pencairan seluruh sisa saldo selalu boleh di bawah minimum agar warga tetap bisa mengosongkan saldonya.
+     * Minimum transfer tidak punya pengecualian itu karena sisa saldo kecil tetap bisa dicairkan tunai.
      */
-    public function violation(Tenant $tenant, Profile $resident, int $amount): ?string
+    public function violation(Tenant $tenant, Profile $resident, int $amount, string $channel = 'tunai'): ?string
     {
         if ($resident->savings_type === 'eid' && ($eidError = $this->eidWindowViolation($tenant))) {
             return $eidError;
+        }
+
+        $transferMinimum = $tenant->withdrawal_transfer_min_amount;
+        if ($channel === 'transfer_bank' && $transferMinimum !== null && $amount < $transferMinimum) {
+            return 'Pencairan lewat transfer minimal Rp '.self::rupiah($transferMinimum).'. Nominal yang lebih kecil dapat dicairkan tunai di Pos RT.';
         }
 
         $minimum = $tenant->withdrawal_min_amount;

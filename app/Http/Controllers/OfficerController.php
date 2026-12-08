@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreOfficerRequest;
 use App\Models\AuditLog;
+use App\Models\CollectionSchedule;
 use App\Models\Profile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -149,6 +150,8 @@ class OfficerController extends Controller
             }
 
             $officer->forceFill(['deactivated_at' => now(), 'session_version' => (string) Str::uuid()])->save();
+            CollectionSchedule::forTenant($officer->tenant_id)->where('officer_id', $officer->id)
+                ->where('status', CollectionSchedule::STATUS_SCHEDULED)->update(['officer_id' => null]);
 
             AuditLog::create([
                 'actor_id' => $request->user()->id,
@@ -157,7 +160,7 @@ class OfficerController extends Controller
                 'action' => 'DEACTIVATE_OFFICER',
                 'target_type' => 'profile',
                 'target_id' => $officer->id,
-                'details' => 'Akun petugas dinonaktifkan dan sesi dicabut.',
+                'details' => 'Akun petugas dinonaktifkan, sesi dicabut, dan jadwal yang belum berjalan dibuka untuk semua petugas.',
                 'ip_address' => $request->ip(),
             ]);
 

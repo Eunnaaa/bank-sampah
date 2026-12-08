@@ -82,12 +82,12 @@ class CashWithdrawalFlowTest extends TestCase
         $this->assertSame([5000, 1000], $this->cash($admin));
     }
 
-    public function test_new_requests_allow_only_cash_one_active_request_and_admin_decisions(): void
+    public function test_new_requests_allow_only_supported_channels_one_active_request_and_admin_decisions(): void
     {
         [$resident, $admin] = $this->accounts(0);
         $this->actingAs($resident)->withSession(['resident_id' => $resident->id]);
         $payload = ['amount' => 4000, 'current_pin' => '1234'];
-        $this->post(route('warga.withdrawals.store'), $payload + ['channel' => 'transfer_bank', 'account_number' => '1234'])
+        $this->post(route('warga.withdrawals.store'), $payload + ['channel' => 'ewallet', 'account_number' => '1234'])
             ->assertSessionHasErrors(['channel', 'account_number']);
         $this->post(route('warga.withdrawals.store'), $payload)->assertSessionHasNoErrors();
         $this->post(route('warga.withdrawals.store'), $payload)->assertSessionHasErrors('payout');

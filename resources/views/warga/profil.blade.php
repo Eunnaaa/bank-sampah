@@ -1,24 +1,41 @@
 @extends('layouts.warga', ['title' => 'Kartu Digital & Profil — Si-BankSampah'])
 
 @section('warga_content')
-<div class="warga-profil-wrap" x-data="{
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('residentProfile', () => ({
     scannerActive: false,
     scanProgress: 0,
     scanResult: null,
+    qrData: {{ Js::from($qrData) }},
+
     simulateScan() {
         this.scannerActive = true;
         this.scanResult = null;
         this.scanProgress = 0;
-        let interval = setInterval(() => {
+        const interval = setInterval(() => {
             this.scanProgress += 20;
             if (this.scanProgress >= 100) {
                 clearInterval(interval);
                 this.scannerActive = false;
-                this.scanResult = @js($qrData);
+                this.scanResult = this.qrData;
             }
         }, 150);
-    }
-}">
+    },
+
+    get scanLabel() {
+        return this.scannerActive ? 'Memindai...' : 'Uji Pindai Sekarang';
+    },
+
+    get scanProgressStyle() {
+        return 'width: ' + this.scanProgress + '%';
+    },
+
+    get scan() {
+        return this.scanResult || {};
+    },
+})));
+</script>
+<div class="warga-profil-wrap" x-data="residentProfile">
     <!-- Header Halaman -->
     <div class="warga-page-header">
         <div>
@@ -98,7 +115,7 @@
                     </div>
                     <button id="btn-scan-sim" type="button" class="primary-button" @click="simulateScan()" :disabled="scannerActive" style="min-height: 38px; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px;">
                         <x-icon name="camera" size="16" />
-                        <span x-text="scannerActive ? 'Memindai...' : 'Uji Pindai Sekarang'">Uji Pindai Sekarang</span>
+                        <span x-text="scanLabel">Uji Pindai Sekarang</span>
                     </button>
                 </div>
 
@@ -106,7 +123,7 @@
                 <div x-show="scannerActive" style="text-align: center; padding: 20px; background: #0f172a; border-radius: 10px; color: #38bdf8;">
                     <div style="font-weight: 700; margin-bottom: 8px;">[ SIMULATOR SCANNER AKTIF ]</div>
                     <div style="background: #334155; height: 6px; border-radius: 3px; overflow: hidden; max-width: 300px; margin: 0 auto 10px;">
-                        <div style="background: #38bdf8; height: 100%; transition: width 0.15s ease;" :style="`width: ${scanProgress}%`"></div>
+                        <div style="background: #38bdf8; height: 100%; transition: width 0.15s ease;" :style="scanProgressStyle"></div>
                     </div>
                     <small style="color: #64748b;">Membaca pola QR matriks digital nasabah...</small>
                 </div>
@@ -120,19 +137,19 @@
                     <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 12.5px; color: #334155;">
                         <div>
                             <span style="color: #64748b;">Nama Nasabah:</span><br>
-                            <strong x-text="scanResult?.full_name"></strong>
+                            <strong x-text="scan.full_name"></strong>
                         </div>
                         <div>
                             <span style="color: #64748b;">Nomor WhatsApp:</span><br>
-                            <strong x-text="scanResult?.phone"></strong>
+                            <strong x-text="scan.phone"></strong>
                         </div>
                         <div>
                             <span style="color: #64748b;">Alamat Rumah:</span><br>
-                            <span x-text="scanResult?.address"></span>
+                            <span x-text="scan.address"></span>
                         </div>
                         <div>
                             <span style="color: #64748b;">Status Rekening:</span><br>
-                            <span style="color: #166534; font-weight: 700;" x-text="scanResult?.status"></span>
+                            <span style="color: #166534; font-weight: 700;" x-text="scan.status"></span>
                         </div>
                     </div>
                 </div>

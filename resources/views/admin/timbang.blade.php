@@ -1,19 +1,21 @@
 @extends('layouts.admin')
 
 @section('admin_content')
-<div class="weighing-page" x-data="{
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('weighingForm', () => ({
     residents: {{ Js::from($residents) }},
     categories: {{ Js::from($categories) }},
     pendingRequests: {{ Js::from($pendingRequests) }},
+    queueFilter: 'all',
     processingRequest: null,
-    approveUrlTemplate: '{{ route('admin.deposit-requests.approve', '00000000-0000-0000-0000-000000000000') }}',
-    rejectUrlTemplate: '{{ route('admin.deposit-requests.reject', '00000000-0000-0000-0000-000000000000') }}',
+    approveUrlTemplate: {{ Js::from(route('admin.deposit-requests.approve', '00000000-0000-0000-0000-000000000000')) }},
+    rejectUrlTemplate: {{ Js::from(route('admin.deposit-requests.reject', '00000000-0000-0000-0000-000000000000')) }},
     selectedResidentId: '',
-    requestId: '{{ Str::uuid() }}',
+    requestId: {{ Js::from((string) Str::uuid()) }},
     activationUrl: '',
     notes: '',
     items: [
-        { category_id: '{{ $categories->first()?->id ?? '' }}', weight: '' }
+        { category_id: {{ Js::from($categories->first()?->id ?? '') }}, weight: '' }
     ],
     showReceiptModal: false,
     showQuickAddResident: false,
@@ -53,12 +55,12 @@
 
     async quickSaveResident() {
         try {
-            const resp = await fetch('{{ route('admin.residents.store') }}', {
+            const resp = await fetch({{ Js::from(route('admin.residents.store')) }}, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    'X-CSRF-TOKEN': {{ Js::from(csrf_token()) }}
                 },
                 body: JSON.stringify(this.newResident)
             });
@@ -103,6 +105,14 @@
 
     get selectedResident() {
         return this.residents.find(r => r.id === this.selectedResidentId) || null;
+    },
+
+    formatNumber(value) {
+        return Number(value).toLocaleString('id-ID');
+    },
+
+    estimateSummary(items) {
+        return items.map(item => `${item.name} ${this.formatNumber(item.weight)} ${item.unit}`).join(' · ');
     },
 
     addRow() {
@@ -157,13 +167,13 @@
         try {
             const url = this.processingRequest
                 ? this.requestUrl(this.approveUrlTemplate, this.processingRequest.id)
-                : '{{ route('admin.weighing.store') }}';
+                : {{ Js::from(route('admin.weighing.store')) }};
             const response = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    'X-CSRF-TOKEN': {{ Js::from(csrf_token()) }}
                 },
                 body: JSON.stringify({
                     request_id: this.requestId,
@@ -198,11 +208,21 @@
         }
     },
 
+    get visibleRequests() {
+        if (this.queueFilter === 'all') return this.pendingRequests;
+        if (this.queueFilter === 'mine') return this.pendingRequests.filter(request => request.is_my_schedule);
+        if (this.queueFilter === 'none') return this.pendingRequests.filter(request => !request.schedule_id);
+        return this.pendingRequests.filter(request => request.schedule_id === this.queueFilter);
+    },
+
     get waUrl() {
         return this.receiptData?.whatsappUrl || '#';
     }
-}">
-    <div class="alert alert-success" x-show="activationUrl" x-cloak>
+})));
+</script>
+
+<div class="weighing-page" x-data="weighingForm">
+    <div class="alert alert-success" x-show="activationUrl" style="display: none;">
         <p>Bagikan undangan berikut hanya kepada nasabah yang bersangkutan. Berlaku dua hari.</p>
         <a :href="activationUrl" x-text="activationUrl"></a>
     </div>
@@ -237,26 +257,42 @@
     <section class="table-card" aria-labelledby="deposit-queue-heading" style="margin-bottom: 20px; padding: 16px; background: #fff; border-radius: 14px; border: 1px solid var(--border-color);">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
             <h2 id="deposit-queue-heading" style="margin: 0; font-size: 1.05rem; color: #1e3a2d;">Antrean Pengajuan Setoran</h2>
-            <span style="background: #fef3c7; color: #92400e; font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;" x-text="`${pendingRequests.length} menunggu`">{{ $pendingRequests->count() }} menunggu</span>
+            <span style="background: #fef3c7; color: #92400e; font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;" x-text="pendingRequests.length + ' menunggu'">{{ $pendingRequests->count() }} menunggu</span>
         </div>
         <p style="margin: 6px 0 12px; color: #64748b; font-size: 0.88rem;">Pilih pengajuan, timbang sampah warga, lalu setujui dengan bobot hasil timbangan. Saldo baru masuk setelah disetujui.</p>
+        <div x-show="pendingRequests.length > 0" class="form-group" style="margin: 0 0 12px; max-width: 520px;">
+            <label for="deposit-queue-filter">Tampilkan pengajuan</label>
+            <select id="deposit-queue-filter" class="calc-select" x-model="queueFilter">
+                <option value="all">Semua pengajuan</option>
+                <option value="mine">Jadwal saya</option>
+                <option value="none">Tanpa jadwal</option>
+                @foreach($scheduleFilters as $scheduleFilter)
+                    <option value="{{ $scheduleFilter['id'] }}">{{ $scheduleFilter['label'] }}</option>
+                @endforeach
+            </select>
+        </div>
         <p x-show="pendingRequests.length === 0" style="margin: 0; color: #64748b; font-size: 0.88rem;">Belum ada pengajuan dari warga.</p>
+        <p x-show="pendingRequests.length > 0 && visibleRequests.length === 0" style="display: none; margin: 0; color: #64748b; font-size: 0.88rem;">Tidak ada pengajuan untuk pilihan ini.</p>
         <div style="display: flex; flex-direction: column; gap: 10px;">
-            <template x-for="request in pendingRequests" :key="request.id">
-                <div :style="processingRequest?.id === request.id ? 'border-color: #16a34a; background: #f0fdf4;' : ''" style="padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <template x-for="request in visibleRequests" :key="request.id">
+                <div :style="processingRequest && processingRequest.id === request.id ? 'border-color: #16a34a; background: #f0fdf4;' : ''" style="padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px;">
                     <div style="display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
-                        <h3 style="margin: 0; font-size: 0.95rem; color: #10382d;" x-text="`${request.resident_name} · ${request.house_number}`"></h3>
+                        <h3 style="margin: 0; font-size: 0.95rem; color: #10382d;" x-text="request.resident_name + ' · ' + request.house_number"></h3>
                         <small style="color: #64748b;" x-text="'Diajukan ' + request.submitted_at"></small>
                     </div>
-                    <p style="margin: 6px 0 0; font-size: 0.88rem; color: #334155;" x-text="'Perkiraan warga: ' + request.items.map(item => `${item.name} ${Number(item.weight).toLocaleString('id-ID')} ${item.unit}`).join(' · ')"></p>
+                    <p style="margin: 6px 0 0; font-size: 0.85rem; color: #166534;">
+                        <span x-text="request.schedule_label"></span>
+                        <strong x-show="request.is_my_schedule" style="margin-left: 6px; font-size: 0.72rem; background: #dcfce7; padding: 2px 8px; border-radius: 999px;">Jadwal Anda</strong>
+                    </p>
+                    <p style="margin: 6px 0 0; font-size: 0.88rem; color: #334155;" x-text="'Perkiraan warga: ' + estimateSummary(request.items)"></p>
                     <p x-show="request.notes" style="margin: 4px 0 0; font-size: 0.85rem; color: #475569;" x-text="'Catatan: ' + request.notes"></p>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px;">
-                        <button type="button" class="primary-button" @click="startProcessing(request)" :disabled="processingRequest?.id === request.id" style="height: 38px; font-size: 13px;">
+                        <button type="button" class="primary-button" @click="startProcessing(request)" :disabled="processingRequest && processingRequest.id === request.id" style="height: 38px; font-size: 13px;">
                             <x-icon name="scale" size="15" /> <span>Timbang &amp; Setujui</span>
                         </button>
                         <form method="POST" :action="requestUrl(rejectUrlTemplate, request.id)" style="display: flex; gap: 6px; flex: 1; min-width: 240px;">
                             @csrf
-                            <input type="text" name="reason" class="calc-input" style="height: 38px;" maxlength="255" placeholder="Alasan penolakan" required :aria-label="`Alasan menolak pengajuan ${request.resident_name}`">
+                            <input type="text" name="reason" class="calc-input" style="height: 38px;" maxlength="255" placeholder="Alasan penolakan" required :aria-label="'Alasan menolak pengajuan ' + request.resident_name">
                             <button type="submit" class="secondary-button" style="height: 38px; font-size: 13px;">Tolak</button>
                         </form>
                     </div>
@@ -270,7 +306,7 @@
         <div id="weighing-form-card" class="weighing-form-card" style="background: #fff; padding: 24px; border-radius: 14px; border: 1px solid var(--border-color);">
             <div x-show="processingRequest" role="status" style="display: none; margin-bottom: 18px; padding: 12px 14px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px; color: #166534;">
                 <div style="display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap;">
-                    <strong x-text="`Memproses pengajuan ${processingRequest?.resident_name ?? ''}`"></strong>
+                    <strong x-text="processingRequest && ('Memproses pengajuan ' + processingRequest.resident_name)"></strong>
                     <button type="button" class="btn-outline-small" @click="stopProcessing()">Batal Proses</button>
                 </div>
                 <p style="margin: 6px 0 0; font-size: 0.85rem;">Isi bobot aktual dari timbangan sebelum menyetujui.</p>
@@ -291,7 +327,7 @@
                 <select id="select-resident" class="calc-select" style="height: 44px; width: 100%;" x-model="selectedResidentId" :disabled="processingRequest">
                     <option value="">-- Cari atau pilih warga nasabah --</option>
                     <template x-for="res in residents" :key="res.id">
-                        <option :value="res.id" x-text="`${res.full_name} (${res.house_number} · RT ${res.rt}/RW ${res.rw})`"></option>
+                        <option :value="res.id" x-text="res.full_name + ' (' + res.house_number + ' · RT ' + res.rt + '/RW ' + res.rw + ')'"></option>
                     </template>
                 </select>
             </div>
@@ -303,20 +339,20 @@
                     <template x-for="(it, idx) in items" :key="idx">
                         <div style="display: flex; gap: 12px; align-items: center; background: #fafafa; padding: 12px; border-radius: 8px; border: 1px solid #ebebeb;">
                             <div style="flex: 2;">
-                                <select class="calc-select" style="height: 44px; width: 100%;" x-model="it.category_id" :aria-label="`Komoditas baris ${idx + 1}`">
+                                <select class="calc-select" style="height: 44px; width: 100%;" x-model="it.category_id" :aria-label="'Komoditas baris ' + (idx + 1)">
                                     <template x-for="cat in categories" :key="cat.id">
-                                        <option :value="cat.id" x-text="`${cat.name} (Rp ${Number(cat.price_per_unit).toLocaleString('id-ID')}/${cat.unit})`"></option>
+                                        <option :value="cat.id" x-text="cat.name + ' (Rp ' + formatNumber(cat.price_per_unit) + '/' + cat.unit + ')'"></option>
                                     </template>
                                 </select>
                             </div>
                             <div style="flex: 1;">
-                                <input type="number" step="0.01" min="0.01" max="99999999.99" required data-weigh-weight placeholder="Bobot aktual" class="calc-input" style="height: 44px;" x-model="it.weight" :aria-label="`Bobot aktual baris ${idx + 1}`">
+                                <input type="number" step="0.01" min="0.01" max="99999999.99" required data-weigh-weight placeholder="Bobot aktual" class="calc-input" style="height: 44px;" x-model="it.weight" :aria-label="'Bobot aktual baris ' + (idx + 1)">
                             </div>
                             <div style="flex: 1; text-align: right; font-weight: 700; color: #1b5e20;">
                                 <small>Perkiraan</small><br>
                                 <span x-text="'Rp ' + getSubtotal(it).toLocaleString('id-ID')"></span>
                             </div>
-                            <button type="button" @click="removeRow(idx)" style="background: none; border: none; cursor: pointer; color: #c62828; display: flex; align-items: center;" title="Hapus baris" :aria-label="`Hapus baris ${idx + 1}`">
+                            <button type="button" @click="removeRow(idx)" style="background: none; border: none; cursor: pointer; color: #c62828; display: flex; align-items: center;" title="Hapus baris" :aria-label="'Hapus baris ' + (idx + 1)">
                                 <x-icon name="trash" size="16" />
                             </button>
                         </div>
@@ -342,11 +378,11 @@
                 <div style="display: flex; flex-direction: column; gap: 12px; font-size: 0.95rem;">
                     <div style="display: flex; justify-content: space-between;">
                         <span>Nasabah:</span>
-                        <strong x-text="selectedResident?.full_name || '-'"></strong>
+                        <strong x-text="selectedResident ? selectedResident.full_name : '-'"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between;">
                         <span>Alamat:</span>
-                        <span x-text="selectedResident ? `RT ${selectedResident.rt}/RW ${selectedResident.rw} (${selectedResident.house_number})` : '-'"></span>
+                        <span x-text="selectedResident ? 'RT ' + selectedResident.rt + '/RW ' + selectedResident.rw + ' (' + selectedResident.house_number + ')' : '-'"></span>
                     </div>
                     <div style="display: flex; justify-content: space-between;">
                         <span>Jumlah per satuan:</span>
@@ -362,7 +398,7 @@
             <button type="button" class="save-deposit-button" @click="submitWeighing()" :disabled="isSubmitting">
                 <span x-show="!isSubmitting && !processingRequest"><x-icon name="save" size="16" /> Catat Setoran &amp; Terbitkan Struk</span>
                 <span x-show="!isSubmitting && processingRequest" style="display: none;"><x-icon name="check" size="16" /> Setujui &amp; Catat Setoran</span>
-                <span x-show="isSubmitting">Menyimpan...</span>
+                <span x-show="isSubmitting" style="display: none;">Menyimpan...</span>
             </button>
         </div>
     </div>
@@ -383,39 +419,39 @@
             <div style="background: #f8faf8; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 0.9rem; line-height: 1.5;">
                 <div style="display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px;">
                     <span style="color: #64748b;">Nasabah</span>
-                    <strong style="color: #173f35; text-align: right;" x-text="receiptData?.residentName"></strong>
+                    <strong style="color: #173f35; text-align: right;" x-text="receiptData && receiptData.residentName"></strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px;">
                     <span style="color: #64748b;">Waktu</span>
-                    <span style="color: #334155; text-align: right;" x-text="receiptData?.date"></span>
+                    <span style="color: #334155; text-align: right;" x-text="receiptData && receiptData.date"></span>
                 </div>
                 <div style="display: flex; justify-content: space-between; gap: 12px;">
                     <span style="color: #64748b;">Petugas</span>
-                    <span style="color: #334155; text-align: right;" x-text="receiptData?.officerName"></span>
+                    <span style="color: #334155; text-align: right;" x-text="receiptData && receiptData.officerName"></span>
                 </div>
 
-                <div x-show="receiptData?.items?.length" style="border-top: 1px dashed #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; flex-direction: column; gap: 4px;">
-                    <template x-for="(item, index) in receiptData?.items ?? []" :key="index">
+                <div x-show="receiptData && receiptData.items.length" style="border-top: 1px dashed #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; flex-direction: column; gap: 4px;">
+                    <template x-for="(item, index) in receiptData ? receiptData.items : []" :key="index">
                         <div style="display: flex; justify-content: space-between; gap: 12px;">
-                            <span style="color: #475569;" x-text="`${item.name} · ${Number(item.weight).toLocaleString('id-ID')} ${item.unit}`"></span>
-                            <span style="color: #0f172a; white-space: nowrap;" x-text="'Rp ' + Number(item.subtotal).toLocaleString('id-ID')"></span>
+                            <span style="color: #475569;" x-text="item.name + ' · ' + formatNumber(item.weight) + ' ' + item.unit"></span>
+                            <span style="color: #0f172a; white-space: nowrap;" x-text="'Rp ' + formatNumber(item.subtotal)"></span>
                         </div>
                     </template>
                 </div>
 
                 <div style="border-top: 1.5px solid #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; gap: 12px; color: #166534; font-size: 1rem;">
                     <strong>Total Setoran</strong>
-                    <strong x-text="'Rp ' + Number(receiptData?.totalAmount).toLocaleString('id-ID')"></strong>
+                    <strong x-text="receiptData && ('Rp ' + formatNumber(receiptData.totalAmount))"></strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; color: #166534;">
                     <span>Saldo Tabungan Baru</span>
-                    <strong x-text="receiptData?.newBalance == null ? 'Tidak tersedia' : 'Rp ' + Number(receiptData.newBalance).toLocaleString('id-ID')"></strong>
+                    <strong x-text="receiptData && (receiptData.newBalance == null ? 'Tidak tersedia' : 'Rp ' + formatNumber(receiptData.newBalance))"></strong>
                 </div>
             </div>
 
             <div class="modal-actions" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px;">
                 <button type="button" class="secondary-button" @click="showReceiptModal = false" style="flex: 1 1 120px; height: 44px;">Tutup</button>
-                <a :href="receiptData ? `/admin/transaksi/${receiptData.id}/cetak` : '#'" target="_blank" rel="noopener" class="secondary-button" style="flex: 1 1 120px; height: 44px;">Cetak Struk</a>
+                <a :href="receiptData ? '/admin/transaksi/' + receiptData.id + '/cetak' : '#'" target="_blank" rel="noopener" class="secondary-button" style="flex: 1 1 120px; height: 44px;">Cetak Struk</a>
                 <a :href="waUrl" target="_blank" rel="noopener noreferrer" class="primary-button" style="flex: 2 1 200px; height: 44px; background: #15803d; border-color: #15803d; box-shadow: none;">
                     <x-icon name="message-square" size="16" />
                     <span>Kirim Struk WhatsApp</span>

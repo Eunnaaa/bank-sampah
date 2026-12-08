@@ -27,6 +27,8 @@
             <tr><td>Waktu</td><td>{{ $receipt['date'] }} WIB</td></tr>
             <tr><td>Petugas</td><td>{{ $receipt['officerName'] }}</td></tr>
             @if($receipt['type'] === 'withdrawal')<tr><td>Metode</td><td>{{ $receipt['channelLabel'] ?? '-' }}</td></tr>@endif
+            @if(! empty($receipt['destinationLabel']))<tr><td>Rekening tujuan</td><td>{{ $receipt['destinationLabel'] }}</td></tr>@endif
+            @if(! empty($receipt['payoutReference']))<tr><td>No. referensi transfer</td><td>{{ $receipt['payoutReference'] }}</td></tr>@endif
             @foreach($receipt['items'] ?? [] as $item)
                 <tr><td>{{ $item['name'] }} · {{ number_format((float) $item['weight'], 2, ',', '.') }} {{ $item['unit'] }}</td><td>Rp {{ number_format($item['subtotal'], 0, ',', '.') }}</td></tr>
             @endforeach
@@ -35,6 +37,9 @@
         </table>
         @if(! empty($receipt['notes']))<p style="font-size: 12px; margin: 10px 0 0;">Catatan: {{ $receipt['notes'] }}</p>@endif
     </div>
-    <div class="actions"><button type="button" onclick="window.print()">Cetak Struk</button></div>
+    <div class="actions"><button type="button" data-print>Cetak Struk</button></div>
+    <script nonce="{{ $cspNonce ?? '' }}">
+        document.querySelector('[data-print]').addEventListener('click', () => window.print());
+    </script>
 </body>
 </html>

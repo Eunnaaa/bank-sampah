@@ -21,7 +21,11 @@ class CollectionScheduleController extends Controller
     {
         $tenant = Tenant::findOrFail($request->user()->tenant_id);
 
-        return view('admin.jadwal', ['calendar' => $calendar->month($tenant, $request->query('bulan')), 'tenant' => $tenant]);
+        return view('admin.jadwal', [
+            'calendar' => $calendar->month($tenant, $request->query('bulan')),
+            'tenant' => $tenant,
+            'staff' => Profile::forTenant($tenant->id)->whereIn('role', ['admin', 'officer'])->active()->orderBy('full_name')->get(['id', 'full_name', 'role']),
+        ]);
     }
 
     public function store(CollectionScheduleRequest $request): RedirectResponse
@@ -80,24 +84,24 @@ class CollectionScheduleController extends Controller
             'action' => $action,
             'target_type' => 'collection_schedule',
             'target_id' => $schedule->id,
-            'details' => "{$verb}: {$schedule->title}, {$schedule->collection_date->translatedFormat('d M Y')} {$schedule->timeRange()} di {$schedule->location} ({$schedule->statusLabel()})",
+            'details' => "{$verb}: {$schedule->title}, {$schedule->collection_date->translatedFormat('d M Y')} {$schedule->timeRange()} di {$schedule->location}, petugas {$schedule->officerLabel()} ({$schedule->statusLabel()})",
             'ip_address' => $request->ip(),
         ]);
     }
 
     /**
-     * @return array{date: string, time: string, location: string, status: string}
+     * @return array{date: string, time: string, location: string, officer: ?string, status: string}
      */
     private function residentFacingDetails(CollectionSchedule $schedule): array
     {
-        return ['date' => $schedule->collection_date->toDateString(), 'time' => $schedule->timeRange(), 'location' => $schedule->location, 'status' => $schedule->status];
+        return ['date' => $schedule->collection_date->toDateString(), 'time' => $schedule->timeRange(), 'location' => $schedule->location, 'officer' => $schedule->officer_id, 'status' => $schedule->status];
     }
 
     private function notifyResidents(CollectionSchedule $schedule, string $title): void
     {
         $residents = Profile::forTenant($schedule->tenant_id)->where('role', 'resident')->active()->get();
         Notification::send($residents, new ResidentActivityNotification($title,
-            "{$schedule->title}: {$schedule->collection_date->translatedFormat('l, d F Y')}, {$schedule->timeRange()} di {$schedule->location}.",
+            "{$schedule->title}: {$schedule->collection_date->translatedFormat('l, d F Y')}, {$schedule->timeRange()} di {$schedule->location}. Petugas: {$schedule->officerLabel()}.",
             route('warga.schedules.index', ['bulan' => $schedule->collection_date->format('Y-m')])));
     }
 }

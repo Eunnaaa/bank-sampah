@@ -17,6 +17,11 @@ use Illuminate\Support\Str;
 
 class AdminDashboardController extends Controller
 {
+    private const SENSITIVE_OFFICER_ACTIONS = [
+        'DELETE_RESIDENT', 'DEACTIVATE_RESIDENT', 'UPDATE_PRICE', 'APPROVE_RESIDENT_REGISTRATION',
+        'REJECT_RESIDENT_REGISTRATION', 'ISSUE_WITHDRAWAL_KEY', 'VERIFY_PAYOUT_ACCOUNT', 'REJECT_PAYOUT_ACCOUNT',
+    ];
+
     public function __construct(
         protected InventoryService $inventoryService
     ) {}
@@ -104,6 +109,13 @@ class AdminDashboardController extends Controller
             ];
         });
 
+        // Pengurus perlu memantau tindakan petugas yang dapat memengaruhi data warga, harga, dan rekening pencairan.
+        $sensitiveOfficerActivity = auth()->user()->isAdmin()
+            ? AuditLog::forTenant($tenantId)->whereIn('action', self::SENSITIVE_OFFICER_ACTIONS)
+                ->whereIn('actor_id', Profile::forTenant($tenantId)->where('role', 'officer')->selectRaw('cast(id as varchar)'))
+                ->where('created_at', '>=', now()->subDays(7))->latest()->orderByDesc('id')->limit(8)->get()
+            : collect();
+
         return view('admin.dashboard', compact(
             'totalResidents',
             'totalSystemBalance',
@@ -123,6 +135,7 @@ class AdminDashboardController extends Controller
             'unactivatedPinsCount',
             'officersCount',
             'pendingRegistrationsCount',
+            'sensitiveOfficerActivity',
             'pendingDepositRequestsCount',
             'recentAuditLogs',
             'recentTransactions',

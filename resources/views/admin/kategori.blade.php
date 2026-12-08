@@ -1,35 +1,54 @@
-@extends('layouts.admin')
+@extends('layouts.admin', ['title' => 'Manajemen Sampah — Si-BankSampah'])
 
 @section('admin_content')
-<div class="categories-page" x-data="{
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('categoryManager', () => ({
     showAddModal: false,
     showEditModal: false,
-    editForm: {
-        id: '',
-        name: '',
-        unit: 'kg',
-        price_per_unit: ''
+    updateUrlTemplate: {{ Js::from(route('admin.categories.update', '00000000-0000-0000-0000-000000000000')) }},
+    editForm: { id: '', name: '', unit: 'kg', price_per_unit: '', acceptance_criteria: '', preparation_guide: '', ready_threshold: '' },
+
+    openAdd() {
+        this.showAddModal = true;
     },
 
-    openEdit(cat) {
+    closeAdd() {
+        this.showAddModal = false;
+    },
+
+    openEdit(event) {
+        const cat = JSON.parse(event.currentTarget.dataset.category);
         this.editForm = {
             id: cat.id,
             name: cat.name,
             unit: cat.unit,
-            price_per_unit: cat.price_per_unit
+            price_per_unit: cat.price_per_unit,
+            acceptance_criteria: cat.acceptance_criteria || '',
+            preparation_guide: cat.preparation_guide || '',
+            ready_threshold: cat.ready_threshold || '',
         };
         this.showEditModal = true;
-    }
-}">
+    },
+
+    closeEdit() {
+        this.showEditModal = false;
+    },
+
+    get editActionUrl() {
+        return this.updateUrlTemplate.replace(window.SiBank.UUID_PLACEHOLDER, this.editForm.id);
+    },
+})));
+</script>
+<div class="categories-page" x-data="categoryManager">
     <div class="page-header">
         <div>
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
                 <span style="font-size: 11px; font-weight: 800; color: #ca8a04; background: #fef9c3; padding: 2px 8px; border-radius: 6px;">
-                    KATALOG RESMI · RT {{ auth()->user()->rt ?? '05' }} / RW {{ auth()->user()->rw ?? '08' }}
+                    MANAJEMEN SAMPAH · RT {{ auth()->user()->rt ?? '05' }} / RW {{ auth()->user()->rw ?? '08' }}
                 </span>
             </div>
-            <h1>Katalog Komoditas &amp; Harga Beli</h1>
-            <p>Kelola harga beli per kg/liter yang berlaku saat petugas mencatat penimbangan sampah di lingkungan.</p>
+            <h1>Manajemen Sampah</h1>
+            <p>Katalog komoditas dan harga beli per kg/liter yang berlaku saat penimbangan. Petugas dan pengurus dapat memperbarui harga. Menambah, mengubah, dan menghapus komoditas beserta panduan pemilahan dan ambang siap angkut hanya dapat dilakukan pengurus.</p>
         </div>
         @can('admin-only')
         <button type="button" class="primary-button" @click="showAddModal = true">
@@ -45,9 +64,10 @@
                     <th style="padding: 14px 16px;">Nama Komoditas</th>
                     <th style="padding: 14px 16px;">Satuan</th>
                     <th style="padding: 14px 16px;">Harga Beli / Satuan</th>
+                    <th style="padding: 14px 16px;">Siap Angkut</th>
                     <th style="padding: 14px 16px;">Status</th>
+                    <th style="padding: 14px 16px; text-align: center;">Perbarui Harga</th>
                     @can('admin-only')
-                    <th style="padding: 14px 16px; text-align: center;">Perbarui Cepat</th>
                     <th style="padding: 14px 16px; text-align: center;">Aksi</th>
                     @endcan
                 </tr>
@@ -57,10 +77,14 @@
                 <tr style="border-bottom: 1px solid #f0f0f0;">
                     <td style="padding: 14px 16px; font-weight: 600;">
                         {{ $cat->name }}
+                        <small style="display: block; margin-top: 4px; font-weight: 400; color: #5d6b63; max-width: 360px;">{{ $cat->sortingGuide() ?? 'Panduan pemilahan belum diisi.' }}</small>
                     </td>
                     <td style="padding: 14px 16px; color: #555;">/ {{ $cat->unit }}</td>
                     <td style="padding: 14px 16px; font-weight: 700; color: #1b5e20;">
                         Rp {{ number_format($cat->price_per_unit, 0, ',', '.') }}
+                    </td>
+                    <td style="padding: 14px 16px; color: #555;">
+                        {{ $cat->ready_threshold === null ? '-' : '≥ '.rtrim(rtrim(number_format((float) $cat->ready_threshold, 2, ',', '.'), '0'), ',').' '.$cat->unit }}
                     </td>
                     <td style="padding: 14px 16px;">
                         @if($cat->is_active)
@@ -73,18 +97,22 @@
                         </span>
                         @endif
                     </td>
-                    @can('admin-only')
                     <td style="padding: 14px 16px; text-align: center;">
-                        <form action="{{ route('admin.categories.update-price', $cat->id) }}" method="POST" style="display: inline-flex; gap: 6px; align-items: center;">
+                        <form action="{{ route('admin.categories.update-price', $cat->id) }}" method="POST" class="price-quick-form">
                             @csrf
                             @method('PUT')
-                            <input type="number" name="price_per_unit" value="{{ $cat->price_per_unit }}" min="1" class="calc-input" style="width: 100px; padding: 6px 8px; font-size: 0.85rem;">
-                            <button type="submit" class="secondary-button" style="padding: 4px 8px; font-size: 0.8rem;">Simpan</button>
+                            <label for="price-{{ $cat->id }}" class="price-quick-label">Harga beli baru {{ $cat->name }} per {{ $cat->unit }}</label>
+                            <span class="price-quick-field">
+                                <span aria-hidden="true">Rp</span>
+                                <input id="price-{{ $cat->id }}" type="text" name="price_per_unit" value="{{ $cat->price_per_unit }}" inputmode="numeric" pattern="[0-9]+" maxlength="10" autocomplete="off" title="Isi angka tanpa titik, misalnya 4500" required>
+                            </span>
+                            <button type="submit" class="secondary-button">Simpan</button>
                         </form>
                     </td>
+                    @can('admin-only')
                     <td style="padding: 14px 16px; text-align: center;">
                         <div style="display: inline-flex; gap: 6px; align-items: center;">
-                            <button type="button" class="btn-outline-small" @click="openEdit({{ Js::from($cat) }})" style="padding: 4px 8px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;" title="Edit Komoditas">
+                            <button type="button" class="btn-outline-small" data-category="{{ Js::encode($cat->only(['id', 'name', 'unit', 'price_per_unit', 'acceptance_criteria', 'preparation_guide', 'ready_threshold'])) }}" @click="openEdit" style="padding: 4px 8px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;" title="Edit Komoditas">
                                 <x-icon name="edit" size="13" /> Edit
                             </button>
 
@@ -96,7 +124,7 @@
                                 </button>
                             </form>
 
-                            <form action="{{ route('admin.categories.destroy', $cat->id) }}" method="POST" style="display: inline;" onsubmit="return confirm({{ Js::from('Apakah Anda yakin ingin menghapus komoditas '.$cat->name.'? Bila terdapat riwayat transaksi, komoditas akan otomatis dinonaktifkan.') }});">
+                            <form action="{{ route('admin.categories.destroy', $cat->id) }}" method="POST" style="display: inline;" data-confirm="{{ 'Apakah Anda yakin ingin menghapus komoditas '.$cat->name.'? Bila terdapat riwayat transaksi atau pengajuan setoran warga, komoditas akan otomatis dinonaktifkan.' }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="secondary-button" style="padding: 4px 8px; font-size: 0.8rem; color: #dc2626; display: inline-flex; align-items: center;" title="Hapus Komoditas">
@@ -109,7 +137,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" style="padding: 24px; text-align: center; color: #888;">Belum ada kategori sampah yang terdaftar.</td>
+                    <td colspan="{{ auth()->user()->isAdmin() ? 7 : 6 }}" style="padding: 24px; text-align: center; color: #888;">Belum ada kategori sampah yang terdaftar.</td>
                 </tr>
                 @endforelse
             </tbody>
@@ -142,6 +170,19 @@
                     <label for="add-modal-price-per-unit">Harga Beli Per Satuan (Rp)</label>
                     <input id="add-modal-price-per-unit" type="number" name="price_per_unit" min="1" class="calc-input" placeholder="Contoh: 4500" required>
                 </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label for="add-modal-acceptance">Kondisi yang diterima (opsional)</label>
+                    <input id="add-modal-acceptance" type="text" name="acceptance_criteria" maxlength="255" class="calc-input" placeholder="Contoh: Kering, tidak terkena minyak atau lumpur">
+                </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label for="add-modal-preparation">Cara menyiapkan (opsional)</label>
+                    <input id="add-modal-preparation" type="text" name="preparation_guide" maxlength="255" class="calc-input" placeholder="Contoh: Lipat rata dan ikat">
+                </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label for="add-modal-threshold">Ambang siap angkut, dalam satuan komoditas (opsional)</label>
+                    <input id="add-modal-threshold" type="number" name="ready_threshold" min="0.01" step="0.01" class="calc-input" placeholder="Contoh: 30" aria-describedby="add-modal-threshold-help">
+                    <small id="add-modal-threshold-help" style="display: block; margin-top: 4px; color: #5d6b63;">Gudang menandai Siap Angkut saat stok mencapai angka ini. Kosongkan jika tidak perlu.</small>
+                </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showAddModal = false">Batal</button>
                     <button type="submit" class="primary-button">Tambahkan ke Katalog</button>
@@ -157,7 +198,7 @@
                 <h3 id="edit-modal-title">Edit Komoditas</h3>
                 <button type="button" class="modal-close" aria-label="Tutup" @click="showEditModal = false">&times;</button>
             </div>
-            <form :action="`/admin/kategori/${editForm.id}`" method="POST">
+            <form :action="editActionUrl" method="POST">
                 @csrf
                 @method('PUT')
                 <div class="form-group">
@@ -175,6 +216,18 @@
                 <div class="form-group" style="margin-top: 10px;">
                     <label for="edit-modal-price-per-unit">Harga Beli Per Satuan (Rp)</label>
                     <input id="edit-modal-price-per-unit" type="number" name="price_per_unit" min="1" class="calc-input" x-model="editForm.price_per_unit" required>
+                </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label for="edit-modal-acceptance">Kondisi yang diterima (opsional)</label>
+                    <input id="edit-modal-acceptance" type="text" name="acceptance_criteria" maxlength="255" class="calc-input" x-model="editForm.acceptance_criteria">
+                </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label for="edit-modal-preparation">Cara menyiapkan (opsional)</label>
+                    <input id="edit-modal-preparation" type="text" name="preparation_guide" maxlength="255" class="calc-input" x-model="editForm.preparation_guide">
+                </div>
+                <div class="form-group" style="margin-top: 10px;">
+                    <label for="edit-modal-threshold">Ambang siap angkut, dalam satuan komoditas (opsional)</label>
+                    <input id="edit-modal-threshold" type="number" name="ready_threshold" min="0.01" step="0.01" class="calc-input" x-model="editForm.ready_threshold">
                 </div>
                 <div class="modal-actions" style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
                     <button type="button" class="secondary-button" @click="showEditModal = false">Batal</button>

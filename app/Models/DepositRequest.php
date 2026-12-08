@@ -23,7 +23,7 @@ class DepositRequest extends Model
     protected $table = 'deposit_requests';
 
     protected $fillable = [
-        'tenant_id', 'resident_id', 'items', 'notes', 'status',
+        'tenant_id', 'resident_id', 'collection_schedule_id', 'items', 'notes', 'status',
         'transaction_id', 'reviewed_by', 'reviewed_at', 'rejection_reason',
     ];
 
@@ -57,6 +57,11 @@ class DepositRequest extends Model
     public function resident(): BelongsTo
     {
         return $this->belongsTo(Profile::class, 'resident_id');
+    }
+
+    public function schedule(): BelongsTo
+    {
+        return $this->belongsTo(CollectionSchedule::class, 'collection_schedule_id');
     }
 
     public function reviewer(): BelongsTo

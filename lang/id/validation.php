@@ -179,6 +179,7 @@ return [
     */
 
     'attributes' => [
+        'acceptance_criteria' => 'kondisi yang diterima',
         'account_holder' => 'nama pemilik rekening',
         'account_number' => 'nomor rekening',
         'admin_password' => 'kata sandi pengurus',
@@ -208,9 +209,11 @@ return [
         'phone' => 'nomor WhatsApp',
         'phone_number' => 'nomor WhatsApp',
         'pin' => 'PIN',
+        'preparation_guide' => 'cara menyiapkan',
         'price_per_unit' => 'harga per satuan',
         'provider' => 'bank atau dompet digital',
         'q' => 'kata kunci',
+        'ready_threshold' => 'ambang siap angkut',
         'reason' => 'alasan',
         'request_id' => 'identitas permintaan',
         'resident_id' => 'nasabah',

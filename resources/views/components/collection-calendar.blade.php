@@ -21,7 +21,9 @@
         @endforeach
         @foreach($calendar['weeks'] as $week)
             @foreach($week as $day)
-                @php($firstSchedule = $editable ? null : ($day['schedules'][0] ?? null))
+                @php
+                    $firstSchedule = $editable ? null : ($day['schedules'][0] ?? null);
+                @endphp
                 <div role="gridcell" @class(['cal-day', 'is-outside' => ! $day['inMonth'], 'is-today' => $day['isToday'], 'is-past' => $day['isPast'], 'is-routine' => $day['isRoutine'], 'has-details' => $firstSchedule !== null])>
                     <div class="cal-day-top">
                         <span class="cal-date">{{ $day['day'] }}</span>
@@ -32,11 +34,26 @@
                     @if($day['isRoutine'])<span class="cal-routine">Rutin</span>@endif
                     @foreach($day['schedules'] as $schedule)
                         @if($editable)
-                            <button type="button" class="cal-event {{ $schedule->status }}" @click="openEdit({{ Js::from(['id' => $schedule->id, 'title' => $schedule->title, 'collection_date' => $schedule->collection_date->toDateString(), 'start_time' => substr($schedule->start_time, 0, 5), 'end_time' => $schedule->end_time ? substr($schedule->end_time, 0, 5) : '', 'location' => $schedule->location, 'notes' => $schedule->notes ?? '', 'status' => $schedule->status, 'is_past' => $day['isPast']]) }})">
+                            @php
+                                $scheduleData = [
+                                    'update_url' => route('admin.schedules.update', $schedule),
+                                    'delete_url' => route('admin.schedules.destroy', $schedule),
+                                    'title' => $schedule->title,
+                                    'collection_date' => $schedule->collection_date->toDateString(),
+                                    'start_time' => substr($schedule->start_time, 0, 5),
+                                    'end_time' => $schedule->end_time ? substr($schedule->end_time, 0, 5) : '',
+                                    'location' => $schedule->location,
+                                    'officer_id' => $schedule->officer_id ?? '',
+                                    'notes' => $schedule->notes ?? '',
+                                    'status' => $schedule->status,
+                                    'is_past' => $day['isPast'],
+                                ];
+                            @endphp
+                            <button type="button" class="cal-event {{ $schedule->status }}" data-schedule="{{ Js::encode($scheduleData) }}" @click="openEdit">
                                 <strong>{{ substr($schedule->start_time, 0, 5) }}</strong> {{ $schedule->title }}
                             </button>
                         @else
-                            <span class="cal-event {{ $schedule->status }}" title="{{ $schedule->title }} · {{ $schedule->timeRange() }} · {{ $schedule->location }}"><strong>{{ substr($schedule->start_time, 0, 5) }}</strong> {{ $schedule->title }}</span>
+                            <span class="cal-event {{ $schedule->status }}" title="{{ $schedule->title }} · {{ $schedule->timeRange() }} · {{ $schedule->location }} · Petugas: {{ $schedule->officerLabel() }}"><strong>{{ substr($schedule->start_time, 0, 5) }}</strong> {{ $schedule->title }}</span>
                         @endif
                     @endforeach
                     @if($firstSchedule)

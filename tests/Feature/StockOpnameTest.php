@@ -35,6 +35,48 @@ class StockOpnameTest extends TestCase
         $this->assertSame(7 * 3500 + 5000, OfftakerSale::sole()->total_cost);
     }
 
+    public function test_inventory_value_is_the_remaining_fifo_cost_not_todays_catalog_price(): void
+    {
+        $category = $this->plastic();
+        $this->deposit($category, '10');
+        $category->update(['price_per_unit' => 5000]);
+        $this->deposit($category, '5');
+        $this->sell($category, '12');
+        $category->update(['price_per_unit' => 6000]);
+
+        $this->assertSame(10 * 3500 + 2 * 5000, OfftakerSale::sole()->total_cost);
+        $this->actingAs($this->admin())->get(route('admin.sales.index'))->assertOk()
+            ->assertViewHas('inventorySummary', fn ($summary): bool => $summary->firstWhere('category_id', $category->id)['stock_value'] === 3 * 5000)
+            ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['total_stock_value'] === 15000)
+            ->assertSee('Rp 15.000');
+    }
+
+    public function test_surplus_found_during_a_count_adds_stock_without_inventory_value(): void
+    {
+        $category = $this->categoryWithOnlySurplus();
+
+        $this->get(route('admin.sales.index'))->assertOk()
+            ->assertViewHas('inventorySummary', fn ($summary): bool => $summary->firstWhere('category_id', $category->id)['stock_weight'] === 5.0
+                && $summary->firstWhere('category_id', $category->id)['stock_value'] === 0);
+    }
+
+    public function test_profit_after_shrinkage_subtracts_the_cost_of_lost_stock(): void
+    {
+        $category = $this->plastic();
+        $this->deposit($category, '10');
+        $this->actingAs($this->admin())->post(route('admin.stock-adjustments.store'), [
+            'category_id' => $category->id, 'counted_weight' => '8', 'reason' => 'Plastik terbawa angin',
+        ])->assertSessionHas('success');
+        $this->sell($category, '4');
+
+        $this->actingAs($this->admin())->get(route('admin.sales.index'))->assertOk()
+            ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['total_gross_profit'] === 4 * 6000 - 4 * 3500
+                && $metrics['total_shrinkage_value'] === 2 * 3500
+                && $metrics['profit_after_shrinkage'] === 3000
+                && $metrics['total_stock_value'] === 4 * 3500)
+            ->assertSee('Laba penjualan Rp 10.000 − susut opname Rp 7.000');
+    }
+
     public function test_surplus_found_during_a_count_is_sold_last_at_no_cost(): void
     {
         $category = $this->plastic();

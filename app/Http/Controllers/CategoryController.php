@@ -32,6 +32,9 @@ class CategoryController extends Controller
                 'name' => $validated['name'],
                 'unit' => $validated['unit'],
                 'price_per_unit' => $validated['price_per_unit'],
+                'acceptance_criteria' => $validated['acceptance_criteria'] ?? null,
+                'preparation_guide' => $validated['preparation_guide'] ?? null,
+                'ready_threshold' => $validated['ready_threshold'] ?? null,
                 'is_active' => true,
             ]);
 
@@ -91,7 +94,9 @@ class CategoryController extends Controller
             $oldName = $cat->name;
             $oldUnit = $cat->unit;
             $oldPrice = $cat->price_per_unit;
+            $oldThreshold = $cat->ready_threshold;
             $cat->update($validated);
+            $threshold = fn (?string $value): string => $value === null ? 'tanpa ambang' : rtrim(rtrim($value, '0'), '.')." {$cat->unit}";
 
             AuditLog::create([
                 'id' => Str::uuid(),
@@ -101,7 +106,7 @@ class CategoryController extends Controller
                 'action' => 'UPDATE_CATEGORY',
                 'target_type' => 'waste_category',
                 'target_id' => $cat->id,
-                'details' => "Pembaruan komoditas {$oldName} -> {$cat->name}; satuan {$oldUnit} -> {$cat->unit}; harga Rp {$oldPrice} -> Rp {$cat->price_per_unit}",
+                'details' => "Pembaruan komoditas {$oldName} -> {$cat->name}; satuan {$oldUnit} -> {$cat->unit}; harga Rp {$oldPrice} -> Rp {$cat->price_per_unit}; ambang siap angkut {$threshold($oldThreshold)} -> {$threshold($cat->ready_threshold)}",
                 'ip_address' => request()->ip(),
             ]);
 
@@ -120,11 +125,11 @@ class CategoryController extends Controller
                     'actor_id' => auth()->id(), 'tenant_id' => auth()->user()->tenant_id,
                     'actor_name' => auth()->user()->full_name, 'action' => 'DISABLE_CATEGORY',
                     'target_type' => 'waste_category', 'target_id' => $cat->id,
-                    'details' => "Menonaktifkan komoditas {$cat->name} yang memiliki riwayat transaksi.",
+                    'details' => "Menonaktifkan komoditas {$cat->name} yang memiliki riwayat transaksi atau pengajuan setoran.",
                     'ip_address' => request()->ip(),
                 ]);
 
-                return back()->with('success', "Komoditas {$cat->name} memiliki riwayat transaksi sehingga dinonaktifkan.");
+                return back()->with('success', "Komoditas {$cat->name} memiliki riwayat transaksi atau pengajuan setoran sehingga dinonaktifkan.");
             }
 
             $name = $cat->name;

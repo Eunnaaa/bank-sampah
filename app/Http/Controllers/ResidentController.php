@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Actions\AnonymizeResidentAction;
 use App\Actions\IssueWithdrawalKeyAction;
+use App\Actions\PayoutAccountAction;
 use App\Actions\RecordWithdrawalAction;
 use App\Actions\ResolveWithdrawalAction;
 use App\Http\Requests\IssueWithdrawalKeyRequest;
+use App\Http\Requests\VerifyPayoutAccountRequest;
 use App\Http\Requests\WithdrawBalanceRequest;
 use App\Models\AuditLog;
+use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Transaction;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -18,6 +21,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class ResidentController extends Controller
 {
@@ -26,6 +30,16 @@ class ResidentController extends Controller
      * kembali memerlukan petugas untuk memverifikasi warga dan menerbitkan kunci baru.
      */
     private const REVOKED_WITHDRAWAL_KEY = ['withdrawal_key_hash' => null, 'withdrawal_key_issued_at' => null];
+
+    /**
+     * Kategori alasan penghapusan warga dari daftar nasabah aktif.
+     */
+    private const REMOVAL_REASONS = [
+        'moved_out' => 'Sudah tidak tinggal di sini / pindah domisili',
+        'duplicate' => 'Data ganda / salah input',
+        'resident_request' => 'Permintaan pengunduran diri warga',
+        'other' => 'Alasan lainnya',
+    ];
 
     public function index(Request $request)
     {
@@ -61,7 +75,15 @@ class ResidentController extends Controller
                 ->latest('deactivated_at')->orderBy('id')->paginate(10, pageName: 'deactivated_page')->withQueryString()
             : null;
 
-        return view('admin.warga', compact('residents', 'pendingPayoutCount', 'pendingRegistrations', 'deactivatedResidents'));
+        $removalReasons = self::REMOVAL_REASONS;
+
+        $pendingPayoutAccounts = auth()->user()->role === 'officer'
+            ? Profile::forTenant(auth()->user()->tenant_id)->where('role', 'resident')->active()
+                ->whereNotNull('payout_account_submitted_at')->whereNull('payout_account_verified_at')
+                ->oldest('payout_account_submitted_at')->orderBy('id')->paginate(10, pageName: 'payout_account_page')->withQueryString()
+            : null;
+
+        return view('admin.warga', compact('residents', 'pendingPayoutCount', 'pendingRegistrations', 'deactivatedResidents', 'removalReasons', 'pendingPayoutAccounts'));
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
@@ -93,6 +115,7 @@ class ResidentController extends Controller
                 'savings_type' => $request->input('savings_type', 'regular'),
                 'balance' => 0,
             ]);
+            $resident->forceFill(['registered_by' => auth()->id()])->save();
 
             $activationUrl = route('register', ['token' => $resident->issueActivationToken()]);
 
@@ -154,6 +177,81 @@ class ResidentController extends Controller
             ]);
 
             return back()->with('success', "Data warga {$resident->full_name} berhasil diperbarui.");
+        });
+    }
+
+    public function destroy(Request $request, string $id): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason_category' => ['required', 'string', Rule::in(array_keys(self::REMOVAL_REASONS))],
+            'reason_note' => ['nullable', 'string', 'max:255'],
+        ], [
+            'reason_category.required' => 'Pilih kategori penghapusan warga.',
+            'reason_category.in' => 'Pilih kategori penghapusan yang tersedia.',
+            'reason_note.max' => 'Catatan alasan maksimal 255 karakter.',
+        ]);
+
+        return DB::transaction(function () use ($request, $validated, $id): RedirectResponse {
+            $resident = Profile::forTenant($request->user()->tenant_id)
+                ->where('role', 'resident')
+                ->active()
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            if ((int) $resident->balance !== 0 || $resident->transactions()->pendingPayout()->exists()) {
+                return back()->with('error', "Nasabah {$resident->full_name} masih memiliki saldo Rp ".number_format((int) $resident->balance, 0, ',', '.').' atau pencairan tertahan. Selesaikan pencairan terlebih dahulu sebelum menghapus.');
+            }
+
+            $reasonLabel = self::REMOVAL_REASONS[$validated['reason_category']];
+            $note = filled($validated['reason_note'] ?? null) ? ' · Catatan: '.trim((string) $validated['reason_note']) : '';
+            $residentName = $resident->full_name;
+            $householdCode = $resident->household_code;
+            $hasHistory = $resident->transactions()->exists() || DepositRequest::where('resident_id', $resident->id)->exists();
+
+            if ($hasHistory) {
+                DepositRequest::where('resident_id', $resident->id)
+                    ->pending()
+                    ->update(['status' => DepositRequest::STATUS_CANCELLED]);
+
+                $resident->forceFill([
+                    'deactivated_at' => now(),
+                    'pin_hash' => null,
+                    'remember_token' => null,
+                    'activation_token_hash' => null,
+                    'activation_expires_at' => null,
+                    'session_version' => (string) Str::uuid(),
+                ] + self::REVOKED_WITHDRAWAL_KEY)->save();
+
+                AuditLog::create([
+                    'id' => Str::uuid(),
+                    'actor_id' => $request->user()->id,
+                    'tenant_id' => $resident->tenant_id,
+                    'actor_name' => $request->user()->full_name,
+                    'action' => 'DEACTIVATE_RESIDENT',
+                    'target_type' => 'profile',
+                    'target_id' => $resident->id,
+                    'details' => "Menonaktifkan & menghapus warga dari daftar aktif: {$residentName} ({$householdCode}) · Kategori: {$reasonLabel}{$note}",
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return back()->with('success', "Warga {$residentName} memiliki riwayat transaksi sehingga dinonaktifkan dan dihapus dari daftar aktif ({$reasonLabel}).");
+            }
+
+            $resident->delete();
+
+            AuditLog::create([
+                'id' => Str::uuid(),
+                'actor_id' => $request->user()->id,
+                'tenant_id' => $request->user()->tenant_id,
+                'actor_name' => $request->user()->full_name,
+                'action' => 'DELETE_RESIDENT',
+                'target_type' => 'profile',
+                'target_id' => $id,
+                'details' => "Menghapus data warga {$residentName} ({$householdCode}) · Kategori: {$reasonLabel}{$note}",
+                'ip_address' => $request->ip(),
+            ]);
+
+            return back()->with('success', "Data warga {$residentName} berhasil dihapus ({$reasonLabel}).");
         });
     }
 
@@ -238,6 +336,20 @@ class ResidentController extends Controller
         ['resident' => $resident, 'key' => $key] = $action->execute($id, $request->user());
 
         return back()->with('issued_withdrawal_key', ['resident_name' => $resident->full_name, 'key' => $key]);
+    }
+
+    public function verifyPayoutAccount(VerifyPayoutAccountRequest $request, PayoutAccountAction $action, string $id): RedirectResponse
+    {
+        $resident = $action->verify($request->user(), $id);
+
+        return back()->with('success', "Rekening {$resident->maskedPayoutAccount()} milik {$resident->full_name} terverifikasi.");
+    }
+
+    public function rejectPayoutAccount(Request $request, PayoutAccountAction $action, string $id): RedirectResponse
+    {
+        $resident = $action->reject($request->user(), $id);
+
+        return back()->with('success', "Rekening {$resident->full_name} ditolak. Warga diminta mengajukan ulang.");
     }
 
     public function approveRegistration(Request $request, string $id): RedirectResponse
@@ -351,14 +463,27 @@ class ResidentController extends Controller
             'status' => ['required', 'in:paid,cancelled'],
             'reason' => ['required_if:status,cancelled', 'nullable', 'string', 'max:255'],
             'authorization_code' => ['nullable', 'string', 'size:12', 'alpha_num:ascii'],
+            'payout_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'payout_reference' => ['nullable', 'string', 'max:100'],
         ], [
             'reason.required_if' => 'Tulis alasan pembatalan agar warga tahu penyebabnya.',
             'reason.max' => 'Alasan pembatalan maksimal 255 karakter.',
+            'payout_proof.file' => 'Bukti transfer gagal diunggah. Coba pilih berkasnya lagi.',
+            'payout_proof.uploaded' => 'Bukti transfer gagal diunggah. Pastikan ukurannya tidak lebih dari 2 MB.',
+            'payout_proof.mimes' => 'Bukti transfer harus berupa foto JPG/PNG atau berkas PDF.',
+            'payout_proof.max' => 'Ukuran bukti transfer maksimal 2 MB.',
+            'payout_reference.max' => 'Nomor referensi transfer maksimal 100 karakter.',
         ]);
-        $transaction = $action->execute($request->user(), $id, $validated['status'], $validated['reason'] ?? null, $validated['authorization_code'] ?? null);
+        $transaction = $action->execute(
+            $request->user(), $id, $validated['status'], $validated['reason'] ?? null, $validated['authorization_code'] ?? null,
+            $request->file('payout_proof'), $validated['payout_reference'] ?? null,
+        );
+
+        $sendsWhatsApp = ! $transaction->isCashPayout() && $transaction->payout_proof_path !== null && filled(config('services.fonnte.token'));
 
         return $transaction->payout_status === Transaction::PAYOUT_PAID
-            ? back()->with('success', 'Penyaluran dana terkonfirmasi.')->with('withdrawal_receipt', $transaction->receiptData())
+            ? back()->with('success', 'Penyaluran dana terkonfirmasi.'.($sendsWhatsApp ? ' Bukti transfer dikirim otomatis ke WhatsApp warga.' : ''))
+                ->with('withdrawal_receipt', $transaction->receiptData())
             : back()->with('success', 'Pencairan dibatalkan. Saldo warga dikembalikan.');
     }
 }

@@ -1,7 +1,7 @@
 @extends('layouts.app', ['title' => 'Masuk ke Sistem — Si-BankSampah'])
 
 @section('content')
-<main class="auth-split-container" x-data="{ showSecret: false }">
+<main class="auth-split-container">
     <!-- Bagian Kiri: Informasi Ringkas & Grafis Visual Tema Utama -->
     <section class="auth-split-info">
         <div class="auth-split-orbit orbit-1"></div>
@@ -135,6 +135,11 @@
                             name="phone"
                             type="tel"
                             autocomplete="username"
+                            inputmode="tel"
+                            autocorrect="off"
+                            autocapitalize="none"
+                            spellcheck="false"
+                            enterkeyhint="next"
                             placeholder="081234567890"
                             value="{{ old('phone') }}"
                             required
@@ -148,27 +153,35 @@
                             <input
                                 id="login-secret"
                                 name="password"
-                                :type="showSecret ? 'text' : 'password'"
+                                type="password"
                                 autocomplete="current-password"
+                                spellcheck="false"
+                                enterkeyhint="done"
                                 placeholder="PIN atau kata sandi"
                                 required
                             >
                             <button
                                 type="button"
                                 class="auth-secret-toggle"
-                                @click="showSecret = !showSecret"
-                                title="Tampilkan sandi"
+                                aria-label="Tampilkan PIN atau kata sandi"
+                                aria-pressed="false"
+                                aria-controls="login-secret"
+                                data-login-secret-toggle
+                                hidden
                             >
-                                <span x-show="!showSecret"><x-icon name="eye" size="18" /></span>
-                                <span x-show="showSecret" style="display: none;"><x-icon name="eye-off" size="18" /></span>
+                                <span data-secret-icon="show" aria-hidden="true"><x-icon name="eye" size="18" /></span>
+                                <span data-secret-icon="hide" aria-hidden="true" hidden><x-icon name="eye-off" size="18" /></span>
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; margin: 4px 0 12px;">
-                    <input type="checkbox" name="shared_device" value="1" style="margin-top: 3px;">
-                    <span>Perangkat bersama di pos RT (warga otomatis keluar setelah 3 menit tidak aktif)</span>
+                <label class="auth-shared-device">
+                    <input type="checkbox" name="shared_device" value="1">
+                    <span>
+                        <strong>Perangkat bersama di pos RT</strong>
+                        <small>Warga otomatis keluar setelah 3 menit tidak aktif.</small>
+                    </span>
                 </label>
 
                 <button class="auth-submit-btn" type="submit">
@@ -185,5 +198,7 @@
             </form>
         </div>
     </section>
+
+    <script src="{{ asset('js/auth-login.js') }}" defer nonce="{{ $cspNonce ?? '' }}"></script>
 </main>
 @endsection

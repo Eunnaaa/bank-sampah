@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\CollectionSchedule;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,6 +33,8 @@ class CollectionScheduleRequest extends FormRequest
             'location' => ['required', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', Rule::in(array_keys(CollectionSchedule::STATUSES))],
+            'officer_id' => ['nullable', 'uuid', Rule::exists('profiles', 'id')->where(fn (Builder $query): Builder => $query
+                ->where('tenant_id', $this->user()->tenant_id)->whereIn('role', ['admin', 'officer'])->whereNull('deactivated_at'))],
         ];
     }
 
@@ -47,6 +50,8 @@ class CollectionScheduleRequest extends FormRequest
             'start_time.required' => 'Isi jam mulai.',
             'end_time.after' => 'Jam selesai harus setelah jam mulai.',
             'location.required' => 'Isi lokasi pengepulan.',
+            'officer_id.uuid' => 'Pilih petugas aktif dari RT Anda.',
+            'officer_id.exists' => 'Pilih petugas aktif dari RT Anda.',
         ];
     }
 

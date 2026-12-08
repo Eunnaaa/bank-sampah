@@ -9,6 +9,7 @@ use App\Models\Transaction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class AnonymizeResidentAction
@@ -37,11 +38,13 @@ class AnonymizeResidentAction
             $alias = 'Warga Terhapus #'.strtoupper(substr($resident->id, 0, 8));
             $depositRequests = DepositRequest::where('resident_id', $resident->id);
 
-            $resident->transactions()->update(['notes' => null]);
+            $proofPaths = $resident->transactions()->whereNotNull('payout_proof_path')->pluck('payout_proof_path')->all();
+            $resident->transactions()->update(['notes' => null, 'payout_destination' => null, 'payout_proof_path' => null]);
+            DB::afterCommit(fn () => Storage::disk('local')->delete($proofPaths));
             $resident->transactions()->whereNotNull('receipt_snapshot')->lazyById()
                 ->each(function (Transaction $transaction) use ($alias): void {
                     $receipt = $transaction->receipt_snapshot;
-                    unset($receipt['whatsappUrl']);
+                    unset($receipt['whatsappUrl'], $receipt['destinationLabel']);
                     $transaction->update(['receipt_snapshot' => ['residentName' => $alias, 'residentPhone' => '', 'householdCode' => '-', 'notes' => null] + $receipt]);
                 });
 
@@ -58,7 +61,7 @@ class AnonymizeResidentAction
                     ->orWhere(fn (Builder $transactionLogs): Builder => $transactionLogs->where('target_type', 'transaction')->whereIn('target_id', $transactionIds->getQuery())))
                 ->update(['details' => self::SCRUBBED_DETAILS]);
 
-            $resident->forceFill([
+            $resident->forceFill(Profile::CLEARED_PAYOUT_ACCOUNT + [
                 'full_name' => $alias,
                 'phone_number' => 'anonim-'.$resident->id,
                 'house_number' => '-',

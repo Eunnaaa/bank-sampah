@@ -8,7 +8,7 @@
         </a>
         <button
             type="button"
-            onclick="window.print()"
+            data-print
             class="primary-button"
             style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; font-weight: 700;"
         >
@@ -113,8 +113,8 @@
         <!-- Ringkasan Total & Laba -->
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; justify-content: space-between; font-size: 14px; color: #475569;">
-                <span>Total Berat Keseluruhan:</span>
-                <strong>{{ number_format($sale->items->filter(fn ($item) => $item->category?->unit === 'kg')->sum('weight'), 2, ',', '.') }} kg</strong>
+                <span>Total Kuantitas:</span>
+                <strong>{{ $sale->quantitySummary() }}</strong>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 14px; color: #475569;">
                 <span>Total Modal Beli dari Warga:</span>

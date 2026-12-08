@@ -1,30 +1,22 @@
 @extends('layouts.warga', ['title' => 'Riwayat Mutasi Transaksi — Si-BankSampah'])
 
 @section('warga_content')
-<div class="warga-riwayat-wrap" x-data="{
-    showReceiptModal: false,
-    receiptData: null,
-    async openReceipt(txId) {
-        try {
-            const response = await fetch(`/warga/transaksi/${txId}`, { headers: { Accept: 'application/json' } });
-            if (!response.ok) throw new Error('Struk tidak dapat dimuat.');
-            this.receiptData = (await response.json()).data;
-            this.showReceiptModal = true;
-        } catch (error) {
-            alert(error.message);
-        }
-    },
-    get waUrl() {
-        return this.receiptData?.whatsappUrl || '#';
-    }
-}">
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('residentHistory', () => window.SiBank.receiptViewer(
+    {{ Js::from(route('warga.transactions.show', '00000000-0000-0000-0000-000000000000')) }}
+)));
+</script>
+<div class="warga-riwayat-wrap" x-data="residentHistory">
     <!-- Header Halaman -->
-    <div class="warga-page-header">
+    <div class="warga-page-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
         <div>
             <span class="section-label">BUKU MUTASI TABUNGAN</span>
             <h1>Riwayat Setoran &amp; Penarikan</h1>
             <p>Daftar seluruh aktivitas transaksi setoran sampah dan penarikan saldo tabungan Anda.</p>
         </div>
+        <a href="{{ route('warga.riwayat.export', ['type' => $type, 'period' => $period, 'q' => $query]) }}" class="primary-button">
+            <x-icon name="download" size="16" /> Unduh Excel
+        </a>
     </div>
 
     <!-- Ringkasan Filter & Statistik Ringkas -->
@@ -48,6 +40,7 @@
     <!-- Filter Control Bar -->
     <div class="warga-filter-bar" style="background: #ffffff; border: 1px solid #dce6df; border-radius: 16px; box-shadow: 0 4px 18px rgba(16, 56, 45, 0.04); padding: 16px; margin-top: 16px;">
         <form action="{{ route('warga.riwayat') }}" method="GET" style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+            <input type="hidden" name="type" value="{{ $type }}">
             <!-- Filter Jenis -->
             <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
                 <span style="font-size: 13px; font-weight: 700; color: #475569; margin-right: 4px;">Jenis:</span>
@@ -58,7 +51,7 @@
 
             <!-- Filter Periode & Search -->
             <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                <select name="period" class="calc-select" style="width: auto; height: 36px; padding: 6px 32px 6px 12px; font-size: 13px;" onchange="this.form.submit()">
+                <select name="period" class="calc-select" style="width: auto; height: 36px; padding: 6px 32px 6px 12px; font-size: 13px;" data-auto-submit>
                     <option value="all" {{ $period === 'all' ? 'selected' : '' }}>Semua Periode</option>
                     <option value="month" {{ $period === 'month' ? 'selected' : '' }}>Bulan Ini</option>
                     <option value="3months" {{ $period === '3months' ? 'selected' : '' }}>3 Bulan Terakhir</option>
@@ -163,57 +156,57 @@
         <div class="modal-card" style="max-width: 480px;">
             <div class="modal-head">
                 <h3 id="receipt-modal-title">Struk Bukti Transaksi</h3>
-                <button type="button" class="modal-close" aria-label="Tutup" @click="showReceiptModal = false">&times;</button>
+                <button type="button" class="modal-close" aria-label="Tutup" @click="closeReceipt">&times;</button>
             </div>
-            <div style="padding: 16px 0;" x-show="receiptData">
+            <div style="padding: 16px 0;" x-show="hasReceipt">
                 <div style="background: #f8faf8; border: 1px solid #e2e8f0; padding: 16px; border-radius: 10px; font-size: 13.5px; line-height: 1.6;">
                     <div style="text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 12px;">
                         <strong style="font-size: 15px; color: #173f35;">SI-BANK SAMPAH RT {{ $resident->rt }} / RW {{ $resident->rw }}</strong><br>
-                        <small style="color: #64748b;" x-text="receiptData?.reversalOfId ? (receiptData?.type === 'deposit' ? 'BUKTI KOREKSI SETORAN' : 'BUKTI KOREKSI PENCAIRAN') : receiptData?.type === 'deposit' ? 'BUKTI PENIMBANGAN & SETORAN' : receiptData?.channelLabel"></small>
+                        <small style="color: #64748b;" x-text="receiptTitle"></small>
                     </div>
 
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
                         <span>Waktu Transaksi:</span>
-                        <strong x-text="receiptData?.date"></strong>
+                        <strong x-text="receipt.date"></strong>
                     </div>
-                    <div x-show="receiptData?.reversalOfId">
-                        <p><strong x-text="receiptData?.type === 'deposit' ? 'Setoran asal' : 'Pencairan asal'"></strong> <span x-text="receiptData?.reversalOfId"></span></p>
-                        <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
+                    <div x-show="isReversal">
+                        <p><strong x-text="reversalOriginLabel"></strong> <span x-text="receipt.reversalOfId"></span></p>
+                        <p><strong>Alasan koreksi</strong> <span x-text="receipt.notes"></span></p>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
                         <span>Nasabah:</span>
-                        <strong x-text="receiptData?.residentName"></strong>
+                        <strong x-text="receipt.residentName"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
                         <span>Alamat:</span>
-                        <span x-text="receiptData?.householdCode"></span>
+                        <span x-text="receipt.householdCode"></span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
                         <span>Petugas Penimbang:</span>
-                        <span x-text="receiptData?.officerName || 'Petugas RT'"></span>
+                        <span x-text="officerName"></span>
                     </div>
 
-                    <div style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px;" x-show="receiptData?.items && receiptData?.items.length > 0">
-                        <template x-for="(it, i) in receiptData?.items" :key="i">
+                    <div style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px;" x-show="hasItems">
+                        <template x-for="(it, i) in receiptItems" :key="i">
                             <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                                <span x-text="`${it.name || 'Komoditas'}: ${it.weight} ${it.unit || 'kg'} × Rp ${Number(it.price).toLocaleString('id-ID')}`"></span>
-                                <strong x-text="'Rp ' + Number(it.subtotal).toLocaleString('id-ID')"></strong>
+                                <span x-text="itemLabel(it)"></span>
+                                <strong x-text="itemSubtotal(it)"></strong>
                             </div>
                         </template>
                     </div>
 
                     <div style="display: flex; justify-content: space-between; margin-top: 10px;">
                         <span>Saldo Setelah Transaksi:</span>
-                        <strong x-text="receiptData?.newBalance == null ? 'Tidak tersedia untuk transaksi lama' : 'Rp ' + Number(receiptData.newBalance).toLocaleString('id-ID')"></strong>
+                        <strong x-text="newBalanceText"></strong>
                     </div>
                     <div style="border-top: 1px solid #173f35; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 15px; color: #173f35;">
-                        <strong x-text="receiptData?.reversalOfId ? (receiptData?.type === 'deposit' ? 'Pengurangan Saldo:' : 'Pengembalian Saldo:') : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Penarikan:'"></strong>
-                        <strong x-text="'Rp ' + Math.abs(Number(receiptData?.totalAmount || 0)).toLocaleString('id-ID')"></strong>
+                        <strong x-text="totalLabel"></strong>
+                        <strong x-text="totalText"></strong>
                     </div>
                 </div>
             </div>
             <div class="modal-actions" style="margin-top: 16px; display: flex; gap: 10px;">
-                <button type="button" class="secondary-button" @click="showReceiptModal = false" style="flex: 1;">Tutup Struk</button>
+                <button type="button" class="secondary-button" @click="closeReceipt" style="flex: 1;">Tutup Struk</button>
                 <a :href="waUrl" target="_blank" class="primary-button" style="flex: 2; justify-content: center; background: #25D366; border-color: #25D366; color: white;">
                     <span><x-icon name="message-square" size="16" /></span> Bagikan ke WhatsApp
                 </a>

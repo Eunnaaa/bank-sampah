@@ -17,13 +17,14 @@ class Tenant extends Model
     protected $fillable = [
         'code', 'name', 'rt', 'rw', 'subdistrict', 'district', 'city', 'status',
         'collection_schedule', 'next_collection_date', 'collection_note',
-        'collection_weekday', 'withdrawal_min_amount', 'withdrawal_daily_limit', 'eid_withdrawal_opens_on', 'eid_withdrawal_closes_on',
+        'collection_weekday', 'withdrawal_min_amount', 'withdrawal_daily_limit', 'withdrawal_transfer_min_amount', 'eid_withdrawal_opens_on', 'eid_withdrawal_closes_on',
     ];
 
     protected $casts = [
         'collection_weekday' => 'integer',
         'withdrawal_min_amount' => 'integer',
         'withdrawal_daily_limit' => 'integer',
+        'withdrawal_transfer_min_amount' => 'integer',
         'eid_withdrawal_opens_on' => 'date',
         'eid_withdrawal_closes_on' => 'date',
     ];

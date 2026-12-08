@@ -82,6 +82,22 @@ class UnifiedAuthTest extends TestCase
         $response->assertSee('Daftar Nasabah di sini');
     }
 
+    public function test_login_password_field_does_not_depend_on_alpine_for_initial_render(): void
+    {
+        $response = $this->get('/login');
+
+        $response->assertOk();
+        $response->assertSee('js/auth-login.js', false);
+        $response->assertDontSee('showSecret', false);
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML((string) $response->getContent());
+        $secretInput = $dom->getElementById('login-secret');
+
+        $this->assertNotNull($secretInput);
+        $this->assertSame('password', $secretInput->getAttribute('type'));
+    }
+
     public function test_rt_admin_can_login_via_unified_login_page(): void
     {
         $response = $this->post('/login', [

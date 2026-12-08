@@ -4,13 +4,16 @@ namespace Tests\Feature;
 
 use App\Actions\SubmitDepositRequestAction;
 use App\Models\AuditLog;
+use App\Models\CollectionSchedule;
 use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Models\WasteCategory;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DepositRequestTest extends TestCase
@@ -104,6 +107,16 @@ class DepositRequestTest extends TestCase
 
         $response->assertSessionHasErrors(['items.0.category_id' => 'Jenis sampah yang sama cukup ditulis sekali.']);
         $this->assertDatabaseMissing('deposit_requests', ['resident_id' => $resident->id]);
+    }
+
+    public function test_deposit_form_shows_the_sorting_guide_of_each_commodity(): void
+    {
+        $resident = $this->createResident();
+        $this->createCategory(['acceptance_criteria' => 'Kering dan tidak berminyak', 'preparation_guide' => 'Lipat rata dan ikat']);
+
+        $response = $this->withSession(['resident_id' => $resident->id])->get('/warga/setoran');
+
+        $response->assertOk()->assertSee('Diterima: Kering dan tidak berminyak', false)->assertSee('Cara menyiapkan: Lipat rata dan ikat', false);
     }
 
     public function test_deposit_page_shows_pending_request_with_cancel_action(): void
@@ -315,6 +328,96 @@ class DepositRequestTest extends TestCase
         $response->assertSee('1 pengajuan setoran warga menunggu ditimbang.');
     }
 
+    public function test_resident_submits_a_request_for_the_chosen_schedule_and_officer(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $resident = $this->createResident();
+        $category = $this->createCategory();
+        $schedule = $this->createSchedule(['officer_id' => $this->officer()->id]);
+        $label = 'Sabtu, 05 Desember 2026 · 08:00 sampai 11:00 WIB · Pos Timbang Melati · Petugas: Pak RT Slamet';
+        $this->withSession(['resident_id' => $resident->id])->get('/warga/setoran')->assertOk()
+            ->assertSee('<option value="'.$schedule->id.'"', false)
+            ->assertSee($label);
+
+        $response = $this->post('/warga/setoran', [
+            'collection_schedule_id' => $schedule->id,
+            'items' => [['category_id' => $category->id, 'weight' => '2']],
+        ]);
+
+        $response->assertRedirect(route('warga.deposits.index'));
+        $depositRequest = DepositRequest::where('resident_id', $resident->id)->sole();
+        $this->assertSame($schedule->id, $depositRequest->collection_schedule_id);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'RESIDENT_SUBMIT_DEPOSIT_REQUEST',
+            'target_id' => $depositRequest->id,
+            'details' => "Nasabah mengajukan setoran 1 jenis sampah untuk ditimbang petugas. Jadwal: {$label}.",
+        ]);
+        $this->get('/warga/setoran')->assertOk()->assertSee('Jadwal timbang:')->assertSee($label);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    #[DataProvider('unavailableSchedules')]
+    public function test_submission_rejects_a_schedule_that_is_not_open(bool $ownTenant, array $attributes): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $resident = $this->createResident();
+        $schedule = $ownTenant ? $this->createSchedule($attributes) : CollectionSchedule::factory()->create();
+
+        $response = $this->withSession(['resident_id' => $resident->id])->from('/warga/setoran')->post('/warga/setoran', [
+            'collection_schedule_id' => $schedule->id,
+            'items' => [['category_id' => $this->createCategory()->id, 'weight' => '1']],
+        ]);
+
+        $response->assertSessionHasErrors(['collection_schedule_id' => SubmitDepositRequestAction::SCHEDULE_UNAVAILABLE_MESSAGE]);
+        $this->assertDatabaseMissing('deposit_requests', ['resident_id' => $resident->id]);
+    }
+
+    /**
+     * @return array<string, array{bool, array<string, mixed>}>
+     */
+    public static function unavailableSchedules(): array
+    {
+        return [
+            'another RT' => [false, []],
+            'cancelled' => [true, ['status' => CollectionSchedule::STATUS_CANCELLED]],
+            'already done' => [true, ['status' => CollectionSchedule::STATUS_DONE]],
+            'past date' => [true, ['collection_date' => '2026-12-01']],
+        ];
+    }
+
+    public function test_pending_request_warns_when_its_schedule_is_cancelled(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $resident = $this->createResident();
+        $depositRequest = $this->createPendingRequest($resident, $this->createCategory());
+        $depositRequest->update(['collection_schedule_id' => $this->createSchedule(['status' => CollectionSchedule::STATUS_CANCELLED])->id]);
+
+        $response = $this->withSession(['resident_id' => $resident->id])->get('/warga/setoran');
+
+        $response->assertOk()->assertSee('Jadwal dibatalkan pengurus:')
+            ->assertSee('Sabtu, 05 Desember 2026 · 08:00 sampai 11:00 WIB · Pos Timbang Melati · Petugas: Semua petugas');
+    }
+
+    public function test_weighing_queue_marks_requests_on_the_officers_own_schedule(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $category = $this->createCategory();
+        $own = $this->createPendingRequest($this->createResident(), $category);
+        $own->update(['collection_schedule_id' => $this->createSchedule(['officer_id' => $this->officer()->id])->id]);
+        $other = $this->createPendingRequest($this->createResident(['phone_number' => '081555444999', 'full_name' => 'Pak Joko']), $category);
+        $other->update(['collection_schedule_id' => $this->createSchedule(['officer_id' => Profile::where('role', 'admin')->firstOrFail()->id, 'location' => 'Balai Warga'])->id]);
+
+        $response = $this->actingAs($this->officer())->get('/admin/timbang');
+
+        $response->assertOk()
+            ->assertSee('<option value="mine">Jadwal saya</option>', false)
+            ->assertSee('Sabtu, 05 Desember 2026 · 08:00 sampai 11:00 WIB · Pos Timbang Melati · Petugas: Pak RT Slamet')
+            ->assertSee('Sabtu, 05 Desember 2026 · 08:00 sampai 11:00 WIB · Balai Warga · Petugas: Gary Hardyansyah');
+        $response->assertViewHas('pendingRequests', fn ($requests): bool => $requests->pluck('is_my_schedule', 'id')->all() === [$own->id => true, $other->id => false]);
+    }
+
     private function officer(): Profile
     {
         return Profile::where('role', 'officer')->firstOrFail();
@@ -349,6 +452,18 @@ class DepositRequestTest extends TestCase
             'unit' => 'kg',
             'price_per_unit' => 2000,
             'is_active' => true,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createSchedule(array $attributes = []): CollectionSchedule
+    {
+        return CollectionSchedule::factory()->create($attributes + [
+            'tenant_id' => Tenant::where('code', 'bs-rt05-rw08')->firstOrFail()->id,
+            'collection_date' => '2026-12-05',
+            'location' => 'Pos Timbang Melati',
         ]);
     }
 

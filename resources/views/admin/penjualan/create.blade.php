@@ -17,7 +17,8 @@
         'selling_price' => $inventorySummary->first()['buying_price'] ?? 0,
     ]];
 @endphp
-<div style="max-width: 900px; margin: 0 auto;" x-data="{
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('saleCreateForm', () => ({
     categories: {{ Js::from($inventorySummary) }},
     items: {{ Js::from($initialItems) }},
 
@@ -27,7 +28,7 @@
             this.items.push({
                 category_id: first.category_id,
                 weight: Math.min(1, first.stock_weight),
-                selling_price: first.buying_price
+                selling_price: first.buying_price,
             });
         }
     },
@@ -38,8 +39,45 @@
         }
     },
 
+    get isSingleItem() {
+        return this.items.length === 1;
+    },
+
     getCategory(catId) {
         return this.categories.find(c => c.category_id === catId);
+    },
+
+    itemUnit(it) {
+        const cat = this.getCategory(it.category_id);
+        return cat ? cat.unit : 'kg';
+    },
+
+    categoryIdAttr(idx) {
+        return 'sale-item-' + idx + '-category';
+    },
+
+    weightIdAttr(idx) {
+        return 'sale-item-' + idx + '-weight';
+    },
+
+    priceIdAttr(idx) {
+        return 'sale-item-' + idx + '-price';
+    },
+
+    categoryNameAttr(idx) {
+        return 'items[' + idx + '][category_id]';
+    },
+
+    weightNameAttr(idx) {
+        return 'items[' + idx + '][weight]';
+    },
+
+    priceNameAttr(idx) {
+        return 'items[' + idx + '][selling_price_per_unit]';
+    },
+
+    categoryOptionLabel(cat) {
+        return cat.name + ' (Stok: ' + cat.stock_weight + ' ' + cat.unit + ')';
     },
 
     onCategoryChange(idx) {
@@ -56,8 +94,14 @@
 
     get grandTotalRevenue() {
         return this.items.reduce((acc, it) => acc + this.getItemSubtotal(it), 0);
-    }
-}">
+    },
+
+    get grandTotalFormatted() {
+        return Number(this.grandTotalRevenue).toLocaleString('id-ID');
+    },
+})));
+</script>
+<div style="max-width: 900px; margin: 0 auto;" x-data="saleCreateForm">
     <!-- Header -->
     <div style="margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center;">
         <div>
@@ -151,7 +195,7 @@
                 </div>
                 <button
                     type="button"
-                    @click="addItem()"
+                    @click="addItem"
                     style="display: inline-flex; align-items: center; gap: 6px; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer;"
                 >
                     + Tambah Baris
@@ -163,12 +207,12 @@
                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 12px; align-items: flex-end;">
                         <!-- Dropdown Komoditas -->
                         <div>
-                            <label :for="`sale-item-${idx}-category`" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
+                            <label :for="categoryIdAttr(idx)" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
                                 Jenis Komoditas
                             </label>
                             <select
-                                :id="`sale-item-${idx}-category`"
-                                :name="`items[${idx}][category_id]`"
+                                :id="categoryIdAttr(idx)"
+                                :name="categoryNameAttr(idx)"
                                 x-model="it.category_id"
                                 @change="onCategoryChange(idx)"
                                 class="calc-select"
@@ -176,20 +220,20 @@
                                 required
                             >
                                 <template x-for="cat in categories" :key="cat.category_id">
-                                    <option :value="cat.category_id" x-text="`${cat.name} (Stok: ${cat.stock_weight} ${cat.unit})`"></option>
+                                    <option :value="cat.category_id" x-text="categoryOptionLabel(cat)"></option>
                                 </template>
                             </select>
                         </div>
 
                         <!-- Bobot Terjual -->
                         <div>
-                            <label :for="`sale-item-${idx}-weight`" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
-                                Berat Dijual (<span x-text="getCategory(it.category_id)?.unit || 'kg'"></span>)
+                            <label :for="weightIdAttr(idx)" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
+                                Berat Dijual (<span x-text="itemUnit(it)"></span>)
                             </label>
                             <input
-                                :id="`sale-item-${idx}-weight`"
+                                :id="weightIdAttr(idx)"
                                 type="number"
-                                :name="`items[${idx}][weight]`"
+                                :name="weightNameAttr(idx)"
                                 x-model.number="it.weight"
                                 min="0.01"
                                 step="0.01"
@@ -201,13 +245,13 @@
 
                         <!-- Harga Jual ke Pengepul -->
                         <div>
-                            <label :for="`sale-item-${idx}-price`" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
-                                Harga Jual Pengepul (Rp/<span x-text="getCategory(it.category_id)?.unit || 'kg'"></span>)
+                            <label :for="priceIdAttr(idx)" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">
+                                Harga Jual Pengepul (Rp/<span x-text="itemUnit(it)"></span>)
                             </label>
                             <input
-                                :id="`sale-item-${idx}-price`"
+                                :id="priceIdAttr(idx)"
                                 type="number"
-                                :name="`items[${idx}][selling_price_per_unit]`"
+                                :name="priceNameAttr(idx)"
                                 x-model.number="it.selling_price"
                                 min="0"
                                 step="100"
@@ -222,7 +266,7 @@
                             <button
                                 type="button"
                                 @click="removeItem(idx)"
-                                :disabled="items.length === 1"
+                                :disabled="isSingleItem"
                                 style="height: 42px; width: 42px; display: inline-flex; align-items: center; justify-content: center; background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 8px; cursor: pointer;"
                                 title="Hapus baris"
                             >
@@ -240,7 +284,7 @@
                 <div>
                     <div style="font-size: 12px; color: #a7f3d0; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">Total Kas Masuk (Pengepul)</div>
                     <div style="font-size: 26px; font-weight: 800; margin-top: 4px;">
-                        Rp <span x-text="Number(grandTotalRevenue).toLocaleString('id-ID')"></span>
+                        Rp <span x-text="grandTotalFormatted"></span>
                     </div>
                 </div>
 

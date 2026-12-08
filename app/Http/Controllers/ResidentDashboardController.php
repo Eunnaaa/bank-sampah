@@ -5,21 +5,27 @@ namespace App\Http\Controllers;
 use App\Actions\CashWithdrawalAction;
 use App\Actions\DonateBalanceAction;
 use App\Actions\ExportResidentDataAction;
+use App\Actions\PayoutAccountAction;
 use App\Actions\SubmitDepositRequestAction;
 use App\Http\Requests\AuthorizeWithdrawalRequest;
+use App\Http\Requests\UpdatePayoutAccountRequest;
 use App\Http\Requests\UpdateResidentProfileRequest;
 use App\Models\AuditLog;
 use App\Models\CollectionSchedule;
 use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Tenant;
+use App\Models\Transaction;
+use App\Models\TransactionItem;
 use App\Models\WasteCategory;
 use App\Rules\StrongPin;
 use App\Services\CollectionCalendar;
 use App\Services\DepositTrend;
+use App\Services\DisbursementService;
 use App\Services\PinLockout;
 use App\Services\QrCodeService;
 use App\Services\WithdrawalLimitService;
+use App\Services\XlsxWorkbook;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -33,6 +39,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use ZipArchive;
 
 class ResidentDashboardController extends Controller
 {
@@ -147,53 +156,98 @@ class ResidentDashboardController extends Controller
 
     public function riwayat(Request $request): View
     {
-        $request->validate([
-            'period' => 'nullable|in:all,month,3months,year',
-            'type' => 'nullable|in:all,deposit,withdrawal',
-            'q' => 'nullable|string|max:255',
-        ]);
-
+        $filters = $this->riwayatFilters($request);
         $resident = $this->getResident($request);
-
-        $type = (string) $request->input('type', 'all');
-        $period = (string) $request->input('period', 'all');
-        $query = trim((string) $request->input('q', ''));
-
-        $txQuery = $resident->transactions()->posted()->with(['items.category', 'officer']);
-
-        if (in_array($type, ['deposit', 'withdrawal'])) {
-            $txQuery->where('type', $type);
-        }
-
-        $txQuery->inPeriod($period);
-
-        if (! empty($query)) {
-            $pattern = $this->containsPattern($query);
-            $txQuery->where(function ($q) use ($pattern) {
-                $q->whereLike('notes', $pattern)
-                    ->orWhereHas('items.category', function ($cq) use ($pattern) {
-                        $cq->whereLike('name', $pattern);
-                    });
-            });
-        }
+        $txQuery = $this->riwayatTransactions($resident, $filters);
 
         $totals = (clone $txQuery)->toBase()->selectRaw("
             sum(case when type = 'deposit' then total_amount end) as deposited,
             sum(case when type = 'withdrawal' then total_amount end) as withdrawn
         ")->first();
-        $transactions = $txQuery->orderByPostedAt()->paginate(10)->withQueryString();
-        $totalDeposited = (int) $totals->deposited;
-        $totalWithdrawn = (int) $totals->withdrawn;
 
         return view('warga.riwayat', [
             'resident' => $resident,
-            'transactions' => $transactions,
-            'type' => $type,
-            'period' => $period,
-            'query' => $query,
-            'totalDeposited' => $totalDeposited,
-            'totalWithdrawn' => $totalWithdrawn,
+            'transactions' => $txQuery->orderByPostedAt()->paginate(10)->withQueryString(),
+            'type' => $filters['type'],
+            'period' => $filters['period'],
+            'query' => $filters['q'],
+            'totalDeposited' => (int) $totals->deposited,
+            'totalWithdrawn' => (int) $totals->withdrawn,
         ]);
+    }
+
+    public function exportRiwayat(Request $request, XlsxWorkbook $workbook): BinaryFileResponse|StreamedResponse|RedirectResponse
+    {
+        $filters = $this->riwayatFilters($request);
+
+        if (! class_exists(ZipArchive::class)) {
+            return redirect()->route('warga.riwayat', $filters)
+                ->with('error', 'Ekspor Excel memerlukan ekstensi ZIP pada server.');
+        }
+
+        $filename = 'buku_mutasi_'.now(config('app.business_timezone'))->format('Ymd_His').'.xlsx';
+        $headers = [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ];
+
+        if ($request->isMethod('HEAD')) {
+            return response()->streamDownload(static function (): void {}, $filename, $headers);
+        }
+
+        $transactions = $this->riwayatTransactions($this->getResident($request), $filters)->orderByPostedAt()->get();
+        $rows = $transactions->lazy()->map(fn (Transaction $tx): array => [
+            $tx->posted_at->copy()->timezone(config('app.business_timezone')),
+            $tx->reversal_of_id ? $tx->reversalLabel() : ($tx->type === 'deposit' ? 'Setoran Masuk' : $tx->withdrawalChannelLabel()),
+            $tx->items->map(fn (TransactionItem $item): string => ($item->category?->name ?? 'Komoditas').': '.$item->weight.' '.$item->category?->unit)->implode(' · '),
+            $tx->increasesBalance() ? abs($tx->total_amount) : -abs($tx->total_amount),
+            $tx->balance_after,
+            $tx->officer?->full_name ?? 'Petugas RT',
+            $tx->notes,
+        ]);
+
+        $path = $workbook->write(resource_path('mutasi-warga.xlsx'), ['Mutasi' => $rows]);
+
+        return response()->download($path, $filename, $headers)->setPrivate()->deleteFileAfterSend();
+    }
+
+    /** @return array{type: string, period: string, q: string} */
+    private function riwayatFilters(Request $request): array
+    {
+        $validated = $request->validate([
+            'period' => 'nullable|in:all,month,3months,year',
+            'type' => 'nullable|in:all,deposit,withdrawal',
+            'q' => 'nullable|string|max:255',
+        ]);
+
+        return [
+            'type' => $validated['type'] ?? 'all',
+            'period' => $validated['period'] ?? 'all',
+            'q' => trim($validated['q'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param  array{type: string, period: string, q: string}  $filters
+     * @return Builder<Transaction>
+     */
+    private function riwayatTransactions(Profile $resident, array $filters): Builder
+    {
+        $txQuery = $resident->transactions()->getQuery()->posted()->with(['items.category', 'officer']);
+
+        if ($filters['type'] !== 'all') {
+            $txQuery->where('type', $filters['type']);
+        }
+
+        $txQuery->inPeriod($filters['period']);
+
+        if ($filters['q'] !== '') {
+            $pattern = $this->containsPattern($filters['q']);
+            $txQuery->where(fn (Builder $query): Builder => $query->whereLike('notes', $pattern)
+                ->orWhereHas('items.category', fn (Builder $categories): Builder => $categories->whereLike('name', $pattern)));
+        }
+
+        return $txQuery;
     }
 
     public function profil(Request $request): View
@@ -249,15 +303,38 @@ class ResidentDashboardController extends Controller
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
             'current_pin' => ['required', 'digits:4'],
-            'channel' => ['nullable', 'in:tunai'],
+            'channel' => ['nullable', 'in:tunai,transfer_bank'],
             'provider' => ['prohibited'],
             'account_number' => ['prohibited'],
             'account_holder' => ['prohibited'],
+        ], [
+            'channel.in' => 'Pilih pencairan tunai atau transfer ke rekening terverifikasi.',
         ]);
+        $channel = $validated['channel'] ?? 'tunai';
 
-        $action->request($this->getResident($request), (int) $validated['amount'], $validated['current_pin']);
+        $action->request($this->getResident($request), (int) $validated['amount'], $validated['current_pin'], $channel);
 
-        return back()->with('success', 'Pengajuan tunai dikirim. Tunggu persetujuan pengurus.');
+        return back()->with('success', $channel === 'transfer_bank'
+            ? 'Pengajuan transfer dikirim. Tunggu persetujuan pengurus.'
+            : 'Pengajuan tunai dikirim. Tunggu persetujuan pengurus.');
+    }
+
+    public function updatePayoutAccount(UpdatePayoutAccountRequest $request, PayoutAccountAction $action): RedirectResponse
+    {
+        $action->submit(
+            $this->getResident($request),
+            $request->safe()->only(['payout_bank', 'payout_account_number', 'payout_account_holder']),
+            $request->validated('current_pin'),
+        );
+
+        return back()->with('success', 'Rekening dikirim. Bawa kartu identitas dan buku tabungan ke petugas RT untuk verifikasi.');
+    }
+
+    public function withdrawalProof(Request $request, string $id): StreamedResponse
+    {
+        return DisbursementService::proofResponse(
+            $this->getResident($request)->transactions()->where('type', 'withdrawal')->findOrFail($id),
+        );
     }
 
     public function schedules(Request $request, CollectionCalendar $calendar): View
@@ -267,7 +344,7 @@ class ResidentDashboardController extends Controller
         return view('warga.jadwal', [
             'resident' => $resident,
             'calendar' => $calendar->month(Tenant::findOrFail($resident->tenant_id), $request->query('bulan')),
-            'schedules' => CollectionSchedule::forTenant($resident->tenant_id)->upcoming()->get(),
+            'schedules' => CollectionSchedule::forTenant($resident->tenant_id)->upcoming()->with('officer:id,full_name')->get(),
         ]);
     }
 
@@ -385,15 +462,16 @@ class ResidentDashboardController extends Controller
     {
         $resident = $this->getResident($request);
         $allCategories = WasteCategory::forTenant($resident->tenant_id)->orderBy('name')
-            ->get(['id', 'name', 'unit', 'price_per_unit', 'is_active']);
+            ->get(['id', 'name', 'unit', 'price_per_unit', 'is_active', 'acceptance_criteria', 'preparation_guide']);
         $depositRequests = DepositRequest::where('resident_id', $resident->id)
-            ->with('transaction:id,total_amount')
+            ->with(['transaction:id,total_amount', 'schedule.officer:id,full_name'])
             ->latest()->orderByDesc('id')->take(10)->get();
 
         return view('warga.setoran', [
             'resident' => $resident,
             'categories' => $allCategories->where('is_active', true)->values(),
             'categoriesById' => $allCategories->keyBy('id'),
+            'schedules' => CollectionSchedule::forTenant($resident->tenant_id)->upcoming()->with('officer:id,full_name')->get(),
             'pendingRequest' => $depositRequests->firstWhere('status', DepositRequest::STATUS_PENDING),
             'depositRequests' => $depositRequests,
         ]);
@@ -406,6 +484,7 @@ class ResidentDashboardController extends Controller
             'items.*.category_id' => ['required', 'uuid', 'distinct:ignore_case'],
             'items.*.weight' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999.99'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'collection_schedule_id' => ['nullable', 'uuid'],
         ], [
             'items.required' => 'Tambahkan minimal satu jenis sampah.',
             'items.max' => 'Maksimal 20 jenis sampah dalam satu pengajuan.',
@@ -418,9 +497,10 @@ class ResidentDashboardController extends Controller
             'items.*.weight.min' => 'Perkiraan bobot minimal 0,01.',
             'items.*.weight.max' => 'Perkiraan bobot terlalu besar.',
             'notes.max' => 'Catatan maksimal 255 karakter.',
+            'collection_schedule_id.uuid' => SubmitDepositRequestAction::SCHEDULE_UNAVAILABLE_MESSAGE,
         ]);
 
-        $action->execute($this->getResident($request), $validated['items'], $validated['notes'] ?? null);
+        $action->execute($this->getResident($request), $validated['items'], $validated['notes'] ?? null, $validated['collection_schedule_id'] ?? null);
 
         return redirect()->route('warga.deposits.index')
             ->with('success', 'Pengajuan setoran terkirim. Bawa sampah Anda ke pos timbang. Saldo masuk setelah petugas menimbang dan menyetujuinya.');

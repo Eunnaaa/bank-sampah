@@ -25,11 +25,13 @@ class WasteCategory extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'unit', 'price_per_unit', 'is_active',
+        'acceptance_criteria', 'preparation_guide', 'ready_threshold',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
         'price_per_unit' => 'integer',
+        'ready_threshold' => 'decimal:2',
     ];
 
     public function tenant()
@@ -53,10 +55,25 @@ class WasteCategory extends Model
     }
 
     /**
-     * Komoditas yang sudah pernah ditimbang, dijual, atau diopname tidak boleh dihapus atau diganti satuannya.
+     * Komoditas yang sudah pernah ditimbang, dijual, diopname, atau dirujuk pengajuan setoran warga tidak boleh dihapus atau diganti satuannya.
+     * Pengajuan menyimpan komoditasnya di kolom JSON, jadi rujukannya tidak terlindungi foreign key.
      */
     public function hasHistory(): bool
     {
-        return $this->transactionItems()->exists() || $this->saleItems()->exists() || $this->stockAdjustments()->exists();
+        return $this->transactionItems()->exists() || $this->saleItems()->exists() || $this->stockAdjustments()->exists()
+            || DepositRequest::whereJsonContains('items', [['category_id' => $this->id]])->exists();
+    }
+
+    /**
+     * Panduan pemilahan singkat untuk warga, atau null jika pengurus belum mengisinya.
+     */
+    public function sortingGuide(): ?string
+    {
+        $parts = array_filter([
+            $this->acceptance_criteria ? "Diterima: {$this->acceptance_criteria}" : null,
+            $this->preparation_guide ? "Cara menyiapkan: {$this->preparation_guide}" : null,
+        ]);
+
+        return $parts === [] ? null : implode(' · ', $parts);
     }
 }

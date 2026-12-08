@@ -45,6 +45,11 @@
                     <span>Gudang &amp; Pengepul</span>
                     @if(request()->routeIs('admin.sales.*'))<i></i>@endif
                 </a>
+                <a href="{{ route('admin.categories.index') }}" class="{{ request()->routeIs('admin.categories.*') ? 'active' : '' }}">
+                    <span><x-icon name="tag" size="18" /></span>
+                    <span>Manajemen Sampah</span>
+                    @if(request()->routeIs('admin.categories.*'))<i></i>@endif
+                </a>
                 <a href="{{ route('admin.schedules.index') }}" class="{{ request()->routeIs('admin.schedules.*') ? 'active' : '' }}">
                     <span><x-icon name="clock" size="18" /></span>
                     <span>Jadwal Pengepulan</span>
@@ -70,11 +75,6 @@
                     <span><x-icon name="user" size="18" /></span>
                     <span>Petugas RT</span>
                     @if(request()->routeIs('admin.officers.*'))<i></i>@endif
-                </a>
-                <a href="{{ route('admin.categories.index') }}" class="{{ request()->routeIs('admin.categories.*') ? 'active' : '' }}">
-                    <span><x-icon name="tag" size="18" /></span>
-                    <span>Kategori &amp; Harga</span>
-                    @if(request()->routeIs('admin.categories.*'))<i></i>@endif
                 </a>
                 @endcan
                 <a href="{{ route('admin.reports.index') }}" class="{{ request()->routeIs('admin.reports.*') ? 'active' : '' }}">
@@ -138,12 +138,6 @@
                 </form>
 
                 <div class="topbar-actions admin-topbar-actions">
-                    @if(!request()->routeIs('admin.dashboard'))
-                    <a href="{{ route('admin.weighing.index') }}" class="primary-button compact" style="gap: 6px; font-size: 13px;">
-                        <x-icon name="plus" size="15" />
-                        <span>Catat Timbang</span>
-                    </a>
-                    @endif
                     <div class="profile-chip">
                         <div class="avatar avatar-admin">{{ strtoupper(substr(auth()->user()->full_name, 0, 1)) }}</div>
                         <div class="profile-copy">

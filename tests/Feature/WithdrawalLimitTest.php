@@ -42,15 +42,20 @@ class WithdrawalLimitTest extends TestCase
         $this->assertNull($this->tenant()->fresh()->withdrawal_min_amount);
     }
 
-    public function test_resident_cannot_request_less_than_the_minimum_amount(): void
+    public function test_resident_sees_and_must_meet_the_configured_minimum_amount(): void
     {
-        $this->tenant()->update(['withdrawal_min_amount' => 10000]);
-        $resident = $this->signedInResident(15000);
+        $this->tenant()->update(['withdrawal_min_amount' => 50000]);
+        $resident = $this->signedInResident(111000);
 
-        $this->post(route('warga.withdrawals.store'), $this->withdrawalPayload(5000))
-            ->assertSessionHasErrors(['amount' => 'Nominal pencairan minimal Rp 10.000, kecuali untuk mencairkan seluruh sisa saldo.']);
+        $this->get(route('warga.withdrawals.index'))->assertOk()
+            ->assertSee('Minimal Rp 50.000, kecuali mencairkan seluruh sisa saldo.');
 
-        $this->assertNull($resident->fresh()->withdrawal_approval);
+        $this->post(route('warga.withdrawals.store'), $this->withdrawalPayload(49999))
+            ->assertSessionHasErrors(['amount' => 'Nominal pencairan minimal Rp 50.000, kecuali untuk mencairkan seluruh sisa saldo.']);
+        $this->assertFalse($resident->transactions()->exists());
+
+        $this->post(route('warga.withdrawals.store'), $this->withdrawalPayload(50000))->assertSessionHasNoErrors();
+        $this->assertSame(50000, $resident->transactions()->sole()->total_amount);
     }
 
     public function test_resident_may_withdraw_a_whole_balance_below_the_minimum(): void

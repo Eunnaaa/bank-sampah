@@ -42,6 +42,11 @@ class ExportResidentDataAction
                 'jenis_tabungan' => $resident->savings_type_label,
                 'saldo' => (int) $resident->balance,
                 'terdaftar_pada' => $time($resident->created_at),
+                'rekening_transfer' => $resident->payout_account_number === null ? null : [
+                    'rekening' => $resident->maskedPayoutAccount(),
+                    'status' => $resident->hasVerifiedPayoutAccount() ? 'terverifikasi' : 'menunggu_verifikasi',
+                    'diverifikasi_pada' => $time($resident->payout_account_verified_at),
+                ],
             ],
             'transaksi' => $transactions->map(fn (Transaction $transaction): array => [
                 'id' => $transaction->id,
@@ -54,6 +59,8 @@ class ExportResidentDataAction
                 'saldo_setelah' => $transaction->balance_after,
                 'status_pencairan' => $transaction->payout_status,
                 'metode_pencairan' => $transaction->type === 'withdrawal' ? $transaction->withdrawalChannelLabel() : null,
+                'rekening_tujuan' => $transaction->type === 'withdrawal' ? $transaction->maskedPayoutDestination() : null,
+                'nomor_referensi_transfer' => $transaction->payout_reference,
                 'catatan' => $transaction->notes,
                 'petugas' => $transaction->officer?->full_name,
                 'waktu' => $time($transaction->created_at),

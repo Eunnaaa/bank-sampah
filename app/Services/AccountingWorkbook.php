@@ -39,6 +39,8 @@ class AccountingWorkbook
         $cash = $this->cashBook->summary($unit);
         $stock = $this->inventory->getInventorySummary($unit);
         $sales = OfftakerSale::forTenant($unit);
+        $grossProfit = (int) (clone $sales)->sum('gross_profit');
+        $shrinkage = (int) $stock->sum('shrinkage_value');
         $ledger = Transaction::forTenant($unit);
         $deposits = (clone $ledger)->where('type', 'deposit')->posted();
 
@@ -52,7 +54,7 @@ class AccountingWorkbook
                 ['Sedekah dari saldo warga', $cash['donations'], 'Tidak menambah kas fisik'],
                 ['Pendapatan penjualan', $cash['sales'], 'Setelah koreksi penjualan'],
                 ['Modal penjualan', (int) (clone $sales)->sum('total_cost'), null],
-                ['Laba kotor penjualan', (int) (clone $sales)->sum('gross_profit'), 'Sebelum biaya operasional'],
+                ['Laba kotor penjualan', $grossProfit, 'Sebelum susut dan biaya operasional'],
                 ['Pemasukan manual', $cash['income'], null],
                 ['Pengeluaran manual', $cash['expenses'], null],
                 ['Kas fisik tercatat', $cash['cash'], 'Penjualan + pemasukan manual − pencairan − pengeluaran'],
@@ -60,7 +62,9 @@ class AccountingWorkbook
                 ['Kas tersedia', $cash['available'], 'Kas fisik dikurangi cadangan pencairan'],
                 ['Total titipan warga', $cash['liabilities'], 'Saldo tersedia warga + saldo ditahan'],
                 ['Dana bebas RT', $cash['free'], 'Kas fisik dikurangi total titipan warga'],
-                ['Estimasi nilai stok', (int) $stock->sum('estimated_stock_value'), 'Berdasarkan harga beli katalog saat ini'],
+                ['Nilai persediaan', (int) $stock->sum('stock_value'), 'Modal sisa stok, dinilai dengan harga beli saat ditimbang (FIFO)'],
+                ['Susut stok opname', $shrinkage, 'Modal stok yang hilang saat opname'],
+                ['Laba setelah susut', $grossProfit - $shrinkage, 'Laba kotor penjualan dikurangi susut, sebelum biaya operasional'],
             ],
             'Setoran' => $deposits->with(['resident:id,full_name', 'officer:id,full_name'])->orderByPostedAt('asc')->lazy(200)
                 ->map(fn (Transaction $tx): array => [
@@ -106,7 +110,7 @@ class AccountingWorkbook
                 ]),
             'Stok' => $stock->map(fn (array $item): array => [
                 $item['name'], $item['unit'], $item['is_active'] ? 'Aktif' : 'Nonaktif', $item['in_weight'], $item['out_weight'],
-                $item['adjustment_weight'], $item['stock_weight'], $item['estimated_stock_value'], $item['shrinkage_value'],
+                $item['adjustment_weight'], $item['stock_weight'], $item['stock_value'], $item['shrinkage_value'],
             ]),
             'Stok Opname' => StockAdjustment::forTenant($unit)->with(['category:id,name,unit', 'officer:id,full_name'])
                 ->orderBy('created_at')->orderBy('id')->lazy(200)->map(fn (StockAdjustment $adjustment): array => [

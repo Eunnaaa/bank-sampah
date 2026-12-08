@@ -32,6 +32,14 @@ class ReportController extends Controller
         $path = $request->isMethod('HEAD') ? null : $workbook->export(Tenant::findOrFail($request->user()->tenant_id));
         $filename = 'pembukuan_bank_sampah_'.now(config('app.business_timezone'))->format('Ymd_His').'.xlsx';
 
+        $headers = [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ];
+        if ($path !== null && ($size = filesize($path)) !== false) {
+            $headers['Content-Length'] = (string) $size;
+        }
+
         return response()->streamDownload(function () use ($path): void {
             if ($path === null) {
                 return;
@@ -48,10 +56,7 @@ class ReportController extends Controller
                 fclose($file);
                 unlink($path);
             }
-        }, $filename, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Cache-Control' => 'private, no-store',
-        ]);
+        }, $filename, $headers);
     }
 
     public function index(Request $request)

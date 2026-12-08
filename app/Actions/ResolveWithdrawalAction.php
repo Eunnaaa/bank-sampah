@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Jobs\SendTransferProofWhatsApp;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Tenant;
@@ -9,14 +10,21 @@ use App\Models\Transaction;
 use App\Notifications\ResidentActivityNotification;
 use App\Services\CashBookService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class ResolveWithdrawalAction
 {
     public function __construct(private CashBookService $cashBook) {}
 
-    public function execute(Profile $admin, string $transactionId, string $status, ?string $reason = null, ?string $pickupCode = null): Transaction
+    public const PROOF_REQUIRED_MESSAGE = 'Unggah bukti transfer sebelum menandai dana sudah ditransfer.';
+
+    /**
+     * Selesaikan pencairan yang saldonya sudah ditahan. Pencairan tunai butuh kode ambil warga, pencairan transfer butuh bukti transfer.
+     */
+    public function execute(Profile $admin, string $transactionId, string $status, ?string $reason = null, ?string $pickupCode = null, ?UploadedFile $proof = null, ?string $reference = null): Transaction
     {
         abort_unless($admin->isAdmin() && $admin->tenant_id && ! $admin->isDeactivated(), 403);
         if (! in_array($status, [Transaction::PAYOUT_PAID, Transaction::PAYOUT_CANCELLED], true)) {
@@ -26,7 +34,28 @@ class ResolveWithdrawalAction
             throw new \InvalidArgumentException('A cancelled payout needs a reason.');
         }
 
-        return DB::transaction(function () use ($admin, $transactionId, $status, $reason, $pickupCode): Transaction {
+        $proofPath = $status === Transaction::PAYOUT_PAID ? $proof?->store("bukti-transfer/{$admin->tenant_id}", 'local') : null;
+
+        try {
+            $transaction = $this->resolve($admin, $transactionId, $status, $reason, $pickupCode, $proofPath, $reference);
+        } catch (\Throwable $exception) {
+            if ($proofPath !== null) {
+                Storage::disk('local')->delete($proofPath);
+            }
+
+            throw $exception;
+        }
+
+        if ($proofPath !== null && $transaction->payout_proof_path !== $proofPath) {
+            Storage::disk('local')->delete($proofPath);
+        }
+
+        return $transaction;
+    }
+
+    private function resolve(Profile $admin, string $transactionId, string $status, ?string $reason, ?string $pickupCode, ?string $proofPath, ?string $reference): Transaction
+    {
+        return DB::transaction(function () use ($admin, $transactionId, $status, $reason, $pickupCode, $proofPath, $reference): Transaction {
             Tenant::query()->lockForUpdate()->findOrFail($admin->tenant_id);
             $transaction = Transaction::forTenant($admin->tenant_id)->where('type', 'withdrawal')->findOrFail($transactionId);
             $resident = Profile::forTenant($admin->tenant_id)->where('role', 'resident')->lockForUpdate()->findOrFail($transaction->resident_id);
@@ -34,7 +63,8 @@ class ResolveWithdrawalAction
 
             if ($transaction->payout_status === $status) {
                 if ($status === Transaction::PAYOUT_PAID && $transaction->payout_approved_at) {
-                    throw ValidationException::withMessages(['payout' => 'Uang tunai untuk pencairan ini sudah diserahkan.']);
+                    throw ValidationException::withMessages(['payout' => $transaction->isCashPayout()
+                        ? 'Uang tunai untuk pencairan ini sudah diserahkan.' : 'Dana pencairan ini sudah ditransfer.']);
                 }
 
                 return $transaction;
@@ -45,13 +75,18 @@ class ResolveWithdrawalAction
             }
 
             $paid = $status === Transaction::PAYOUT_PAID;
+            $cash = $transaction->isCashPayout();
+            if ($paid && ! $cash && $proofPath === null) {
+                throw ValidationException::withMessages(['payout_proof' => self::PROOF_REQUIRED_MESSAGE]);
+            }
+
             if ($transaction->payout_approved_at) {
                 $approval = $resident->withdrawal_approval;
                 $matchesPayout = ($approval['transaction_id'] ?? null) === $transaction->id;
                 if ($paid) {
-                    if (! $matchesPayout || $pickupCode === null
+                    if ($cash && (! $matchesPayout || $pickupCode === null
                         || ! hash_equals($approval['code_hash'], hash('sha256', strtoupper($pickupCode)))
-                        || ! CarbonImmutable::parse($approval['expires_at'])->isFuture()) {
+                        || ! CarbonImmutable::parse($approval['expires_at'])->isFuture())) {
                         throw ValidationException::withMessages(['authorization_code' => 'Kode ambil tidak sesuai atau sudah kedaluwarsa.']);
                     }
                     if ($transaction->total_amount > $this->cashBook->summary($admin->tenant_id)['cash']) {
@@ -70,9 +105,12 @@ class ResolveWithdrawalAction
                 $resident->increment('balance', $transaction->total_amount);
             }
 
+            $maskedDestination = $transaction->maskedPayoutDestination();
             $transaction->update([
                 'payout_status' => $status,
                 'payout_destination' => null,
+                'payout_proof_path' => $paid ? $proofPath : null,
+                'payout_reference' => $paid && filled($reference) ? $reference : null,
                 'payout_paid_at' => $paid ? now() : null,
                 'payout_cancelled_at' => $paid ? null : now(),
                 'payout_cancellation_reason' => $paid ? null : $reason,
@@ -82,8 +120,15 @@ class ResolveWithdrawalAction
             if ($paid) {
                 $receipt = $transaction->receiptData();
                 $receipt['officerName'] = $admin->full_name;
+                if ($maskedDestination !== null) {
+                    $receipt['destinationLabel'] = $maskedDestination;
+                    $receipt['payoutReference'] = $transaction->payout_reference;
+                }
                 unset($receipt['whatsappUrl']);
                 $transaction->update(['receipt_snapshot' => $receipt]);
+                if ($proofPath !== null && ! $cash && filled(config('services.fonnte.token'))) {
+                    SendTransferProofWhatsApp::dispatch($transaction->id);
+                }
             }
 
             AuditLog::create([
@@ -102,7 +147,7 @@ class ResolveWithdrawalAction
             $resident->notify(new ResidentActivityNotification(
                 $paid ? 'Pencairan disalurkan' : 'Pencairan dibatalkan',
                 'Rp '.number_format($transaction->total_amount, 0, ',', '.').($paid
-                    ? ' sudah diserahkan melalui '.$transaction->withdrawalChannelLabel().'.'
+                    ? ' sudah '.($transaction->isCashPayout() ? 'diserahkan' : 'ditransfer').' melalui '.$transaction->withdrawalChannelLabel().'.'
                     : ' dikembalikan ke saldo Anda. Alasan: '.$reason),
                 route('warga.withdrawals.index'),
             ));

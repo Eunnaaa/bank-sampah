@@ -37,6 +37,28 @@ class BankSampahTest extends TestCase
         $response->assertSee('Standar Penimbangan');
     }
 
+    public function test_terms_page_lists_the_sorting_guide_from_the_public_rt_catalog(): void
+    {
+        $tenant = Tenant::where('code', config('app.public_tenant_code'))->firstOrFail();
+        WasteCategory::factory()->inactive()->create(['tenant_id' => $tenant->id, 'name' => 'Komoditas Lama', 'acceptance_criteria' => 'Tidak diterima lagi']);
+        WasteCategory::factory()->create(['name' => 'Komoditas RT Lain', 'acceptance_criteria' => 'Aturan RT lain']);
+
+        $this->get('/syarat-ketentuan')->assertOk()
+            ->assertSee('Plastik PET (Botol/Gelas Bening):')
+            ->assertSee('Diterima: Bersih dari sisa cairan manis atau minyak · Cara menyiapkan: Bilas, lalu kempeskan bila memungkinkan')
+            ->assertDontSee('Komoditas Lama')
+            ->assertDontSee('Komoditas RT Lain');
+    }
+
+    public function test_terms_page_keeps_the_general_sorting_rules_when_no_guide_is_filled_in(): void
+    {
+        WasteCategory::query()->update(['acceptance_criteria' => null, 'preparation_guide' => null]);
+
+        $this->get('/syarat-ketentuan')->assertOk()
+            ->assertSee('Plastik & Botol:')
+            ->assertDontSee('Cara menyiapkan:');
+    }
+
     public function test_staff_login_page_renders(): void
     {
         $response = $this->get('/petugas');

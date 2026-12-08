@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Services\DisbursementService;
 use App\Services\PinLockout;
 use Database\Factories\ProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -62,6 +64,7 @@ class Profile extends Authenticatable
     protected $hidden = [
         'password_hash', 'pin_hash', 'remember_token', 'activation_token_hash', 'activation_expires_at',
         'session_version', 'withdrawal_approval', 'withdrawal_approval_expires_at', 'withdrawal_key_hash',
+        'payout_account_number', 'payout_account_holder',
     ];
 
     protected $casts = [
@@ -72,6 +75,18 @@ class Profile extends Authenticatable
         'deactivated_at' => 'datetime',
         'registration_requested_at' => 'datetime',
         'anonymized_at' => 'datetime',
+        'payout_account_number' => 'encrypted',
+        'payout_account_holder' => 'encrypted',
+        'payout_account_submitted_at' => 'datetime',
+        'payout_account_verified_at' => 'datetime',
+    ];
+
+    /**
+     * Kolom rekening transfer warga. Diisi warga, lalu diverifikasi petugas secara langsung.
+     */
+    public const CLEARED_PAYOUT_ACCOUNT = [
+        'payout_bank' => null, 'payout_account_number' => null, 'payout_account_holder' => null,
+        'payout_account_submitted_at' => null, 'payout_account_verified_at' => null, 'payout_account_verified_by' => null,
     ];
 
     protected static function booted(): void
@@ -159,6 +174,49 @@ class Profile extends Authenticatable
     public function isDeactivated(): bool
     {
         return $this->deactivated_at !== null;
+    }
+
+    public function hasVerifiedPayoutAccount(): bool
+    {
+        return $this->payout_account_verified_at !== null && $this->payout_account_number !== null;
+    }
+
+    public function isPayoutAccountAwaitingVerification(): bool
+    {
+        return $this->payout_account_submitted_at !== null && $this->payout_account_verified_at === null;
+    }
+
+    /**
+     * Rekening tersamar untuk tampilan, misalnya "BCA ••••7890 a.n Budi Santoso".
+     */
+    public function maskedPayoutAccount(): ?string
+    {
+        return $this->payout_account_number === null ? null
+            : "{$this->payout_bank} ".DisbursementService::maskAccountNumber($this->payout_account_number)." a.n {$this->payout_account_holder}";
+    }
+
+    /**
+     * Tujuan transfer lengkap yang disalin ke pengajuan pencairan agar pengurus dapat mentransfer dana.
+     */
+    public function payoutDestinationLabel(): string
+    {
+        return DisbursementService::formatChannelLabel('transfer_bank', $this->payout_bank, $this->payout_account_number, $this->payout_account_holder);
+    }
+
+    public function payoutAccountVerifier(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'payout_account_verified_by');
+    }
+
+    /**
+     * Nama pemilik rekening dianggap sesuai jika huruf-hurufnya sama dengan nama warga, atau salah satunya memuat yang lain.
+     */
+    public function payoutHolderMatchesName(): bool
+    {
+        $normalize = fn (?string $name): string => preg_replace('/[^a-z]/', '', mb_strtolower((string) $name));
+        [$holder, $name] = [$normalize($this->payout_account_holder), $normalize($this->full_name)];
+
+        return $holder !== '' && $name !== '' && (str_contains($holder, $name) || str_contains($name, $holder));
     }
 
     public function isAwaitingApproval(): bool

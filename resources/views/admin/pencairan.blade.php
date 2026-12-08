@@ -10,7 +10,7 @@
                 </span>
             </div>
             <h1>Pencairan Saldo Warga</h1>
-            <p>Setujui pengajuan warga dan serahkan uang tunai di Pos RT.</p>
+            <p>Setujui pengajuan warga, lalu serahkan uang tunai di Pos RT atau transfer ke rekening warga yang sudah diverifikasi petugas.</p>
         </div>
     </div>
 
@@ -50,6 +50,13 @@
             <article class="alert" aria-labelledby="request-{{ $payout->id }}" style="margin-bottom: 12px;">
                 <h3 id="request-{{ $payout->id }}">{{ $payout->resident->full_name }} · Rp {{ number_format($payout->total_amount, 0, ',', '.') }}</h3>
                 <p>{{ $payout->resident->house_number }} · {{ $payout->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}</p>
+                <p>{{ $payout->withdrawalChannelLabel() }}@if(! $payout->isCashPayout() && $payout->payout_destination) · {{ $payout->payout_destination }}@endif</p>
+                @unless($payout->isCashPayout())
+                    <p style="font-size: 0.85rem; color: #5d6b63;">Rekening diverifikasi oleh {{ $payout->resident->payoutAccountVerifier?->full_name ?? 'petugas yang sudah tidak terdaftar' }}.</p>
+                    @unless($payout->resident->payoutHolderMatchesName())
+                        <p role="alert" style="font-size: 0.85rem; color: #8f2d1c; background: #fbe9e4; padding: 6px 10px; border-radius: 8px;">Nama pemilik rekening berbeda dengan nama warga {{ $payout->resident->full_name }}. Pastikan rekening ini benar milik warga sebelum menyetujui.</p>
+                    @endunless
+                @endunless
                 <form method="POST" action="{{ route('admin.withdrawals.decide', $payout) }}" aria-label="Setujui pengajuan {{ $payout->resident->full_name }}">
                     @csrf
                     <button type="submit" name="decision" value="approve" class="primary-button">Setujui &amp; Tahan Saldo</button>
@@ -62,7 +69,7 @@
                         <select id="reject-{{ $payout->id }}" name="reason" class="calc-select" required>
                             <option value="">Pilih alasan</option>
                             @foreach(\App\Models\Transaction::PAYOUT_REASONS as $key => $label)
-                                @if($key !== 'not_collected')<option value="{{ $key }}">{{ $label }}</option>@endif
+                                @if(! in_array($key, ['not_collected', 'transfer_failed'], true))<option value="{{ $key }}">{{ $label }}</option>@endif
                             @endforeach
                         </select>
                         <button type="submit" name="decision" value="reject" class="secondary-button">Tolak</button>
@@ -77,7 +84,7 @@
 
     <section class="table-card" aria-labelledby="pending-payouts-heading" style="margin-bottom: 20px; padding: 16px;">
         <h2 id="pending-payouts-heading" style="margin-top: 0;">Pencairan Menunggu Penyaluran</h2>
-        <p>Periksa identitas warga dan konfirmasi saat uang diserahkan. Pembatalan mengembalikan saldo warga.</p>
+        <p>Untuk tunai, periksa identitas dan kode ambil warga saat uang diserahkan. Untuk transfer, kirim dana ke rekening yang tertera lalu unggah buktinya. Pembatalan mengembalikan saldo warga.</p>
         @forelse($pendingPayouts as $payout)
             <article class="alert" aria-labelledby="payout-{{ $payout->id }}" style="margin-bottom: 12px;">
                 <h3 id="payout-{{ $payout->id }}" style="margin: 0 0 4px;">{{ $payout->resident->full_name }} · Rp {{ number_format($payout->total_amount, 0, ',', '.') }}</h3>
@@ -87,13 +94,23 @@
                     oleh {{ $payout->officer?->full_name ?? 'Pengurus RT' }} · menunggu {{ $payout->payoutWaitingTime() }}
                 </p>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-                    <form method="POST" action="{{ route('admin.withdrawals.resolve', $payout->id) }}" aria-label="Serahkan dana kepada {{ $payout->resident->full_name }}">
+                    <form method="POST" action="{{ route('admin.withdrawals.resolve', $payout->id) }}" aria-label="Serahkan dana kepada {{ $payout->resident->full_name }}" @unless($payout->isCashPayout()) enctype="multipart/form-data" @endunless>
                         @csrf
-                        @if($payout->payout_approved_at)
+                        @if(! $payout->isCashPayout())
+                            <div class="form-group">
+                                <label for="proof-{{ $payout->id }}">Bukti transfer (JPG, PNG, atau PDF, maks. 2 MB)</label>
+                                <input id="proof-{{ $payout->id }}" name="payout_proof" type="file" accept="image/jpeg,image/png,application/pdf" required>
+                            </div>
+                            <div class="form-group" style="margin-top: 8px;">
+                                <label for="reference-{{ $payout->id }}">No. referensi transfer (opsional)</label>
+                                <input id="reference-{{ $payout->id }}" name="payout_reference" class="calc-input" maxlength="100" autocomplete="off">
+                            </div>
+                        @elseif($payout->payout_approved_at)
                             <label for="pickup-{{ $payout->id }}">Kode ambil dari warga</label>
                             <input id="pickup-{{ $payout->id }}" name="authorization_code" class="calc-input" type="text" minlength="12" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
                         @endif
-                        <button type="submit" name="status" value="paid" class="primary-button">{{ $payout->payout_approved_at ? 'Tandai Sudah Diserahkan' : 'Konfirmasi Dana Disalurkan' }}</button>
+                        @php($paidLabel = ! $payout->isCashPayout() ? 'Tandai Sudah Ditransfer' : ($payout->payout_approved_at ? 'Tandai Sudah Diserahkan' : 'Konfirmasi Dana Disalurkan'))
+                        <button type="submit" name="status" value="paid" class="primary-button" style="margin-top: 8px;">{{ $paidLabel }}</button>
                     </form>
                     <form method="POST" action="{{ route('admin.withdrawals.resolve', $payout->id) }}" style="display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 320px;">
                         @csrf
@@ -102,7 +119,7 @@
                         <select id="cancel-{{ $payout->id }}" name="reason" class="calc-select" required>
                             <option value="">Pilih alasan</option>
                             @foreach(\App\Models\Transaction::PAYOUT_REASONS as $key => $label)
-                                <option value="{{ $key }}">{{ $label }}</option>
+                                @if($key !== ($payout->isCashPayout() ? 'transfer_failed' : 'not_collected'))<option value="{{ $key }}">{{ $label }}</option>@endif
                             @endforeach
                         </select>
                         <button type="submit" class="secondary-button">Batalkan dan Kembalikan Saldo</button>
@@ -119,13 +136,17 @@
 
     <section class="table-card" aria-labelledby="withdrawal-limits-heading" style="margin-bottom: 20px; padding: 16px;">
         <h2 id="withdrawal-limits-heading" style="margin-top: 0;">Aturan Pencairan RT</h2>
-        <p style="margin-top: 0;">Batas berlaku saat pengajuan dan persetujuan. Warga boleh mencairkan seluruh saldo walau di bawah minimum. Kosongkan kedua tanggal untuk menutup pencairan Tabungan Hari Raya.</p>
+        <p style="margin-top: 0;">Batas berlaku saat pengajuan dan persetujuan. Warga boleh mencairkan seluruh saldo walau di bawah minimum umum, tetapi minimum transfer selalu berlaku karena sisa kecil tetap bisa dicairkan tunai. Biaya transfer bank dicatat sebagai biaya di Buku Kas. Kosongkan kedua tanggal untuk menutup pencairan Tabungan Hari Raya.</p>
         <form method="POST" action="{{ route('admin.withdrawals.limits') }}" style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;">
             @csrf
             @method('PUT')
             <div class="form-group" style="flex: 1 1 200px;">
                 <label for="withdrawal-min-amount">Nominal minimum per pencairan (Rp)</label>
                 <input id="withdrawal-min-amount" type="number" name="withdrawal_min_amount" min="1" step="1" class="calc-input" value="{{ old('withdrawal_min_amount', $tenant->withdrawal_min_amount) }}" placeholder="Tanpa minimum">
+            </div>
+            <div class="form-group" style="flex: 1 1 200px;">
+                <label for="withdrawal-transfer-min-amount">Nominal minimum lewat transfer (Rp)</label>
+                <input id="withdrawal-transfer-min-amount" type="number" name="withdrawal_transfer_min_amount" min="1" step="1" class="calc-input" value="{{ old('withdrawal_transfer_min_amount', $tenant->withdrawal_transfer_min_amount) }}" placeholder="Tanpa minimum transfer">
             </div>
             <div class="form-group" style="flex: 1 1 200px;">
                 <label for="withdrawal-daily-limit">Batas total per warga per hari (Rp)</label>
@@ -182,6 +203,9 @@
                             <td style="padding: 10px 12px;">
                                 <strong style="white-space: nowrap;">Rp {{ number_format($withdrawal->total_amount, 0, ',', '.') }}</strong>
                                 <small style="display: block; color: #5d6b63;">{{ $withdrawal->withdrawalChannelLabel() }}</small>
+                                @if(! $withdrawal->isCashPayout() && $withdrawal->maskedPayoutDestination())
+                                    <small style="display: block; color: #5d6b63;">{{ $withdrawal->maskedPayoutDestination() }}</small>
+                                @endif
                             </td>
                             <td style="padding: 10px 12px;">
                                 <span style="font-size: 0.78rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; {{ ($cancelled || $rejected) ? 'color: #8f2d1c; background: #fbe9e4;' : 'color: #1f6b4a; background: #e7f5ec;' }}">{{ $withdrawal->payoutStatusLabel() }}</span>
@@ -197,13 +221,30 @@
                             </td>
                             <td style="padding: 10px 12px; font-size: 0.85rem;">
                                 {{ ($cancelled || $rejected) ? ($withdrawal->payout_cancellation_reason ?? 'Tanpa alasan tercatat') : ($withdrawal->notes ?? '-') }}
+                                @if($withdrawal->payout_reference)
+                                    <small style="display: block; color: #5d6b63;">No. referensi: {{ $withdrawal->payout_reference }}</small>
+                                @endif
+                                @if($withdrawal->payout_proof_path)
+                                    <a href="{{ route('admin.withdrawals.proof', $withdrawal->id) }}" target="_blank" rel="noopener" style="display: block; font-size: 0.85rem;">Lihat bukti transfer</a>
+                                    @if($withdrawal->payout_whatsapp_sent_at)
+                                        <small style="display: block; color: #1f6b4a;">Terkirim ke WhatsApp {{ $withdrawal->payout_whatsapp_sent_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }}</small>
+                                    @elseif($withdrawal->payout_whatsapp_error)
+                                        <small style="display: block; color: #8f2d1c;">Gagal kirim WhatsApp: {{ $withdrawal->payout_whatsapp_error }}</small>
+                                    @endif
+                                    @if($whatsappEnabled)
+                                        <form method="POST" action="{{ route('admin.withdrawals.whatsapp', $withdrawal->id) }}" style="margin-top: 4px;">
+                                            @csrf
+                                            <button type="submit" class="btn-outline-small">{{ $withdrawal->payout_whatsapp_sent_at ? 'Kirim Ulang ke WhatsApp' : 'Kirim ke WhatsApp' }}</button>
+                                        </form>
+                                    @endif
+                                @endif
                                 @if($withdrawal->payout_status === \App\Models\Transaction::PAYOUT_PAID && $withdrawal->payout_channel !== 'sedekah')
                                     @if($withdrawal->reversal_exists)
                                         <small style="display: block; color: #7a4b0c;">Sudah dikoreksi</small>
                                     @else
                                         <details style="margin-top: 6px;">
                                             <summary style="cursor: pointer; color: #8f2d1c;">Koreksi</summary>
-                                            <form method="POST" action="{{ route('admin.withdrawals.reverse', $withdrawal->id) }}" style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;" onsubmit="return confirm('Kembalikan Rp {{ number_format($withdrawal->total_amount, 0, ',', '.') }} ke saldo warga?')">
+                                            <form method="POST" action="{{ route('admin.withdrawals.reverse', $withdrawal->id) }}" style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;" data-confirm="Kembalikan Rp {{ number_format($withdrawal->total_amount, 0, ',', '.') }} ke saldo warga?">
                                                 @csrf
                                                 <input type="text" name="reason" class="calc-input" maxlength="255" required placeholder="Alasan koreksi" aria-label="Alasan koreksi pencairan">
                                                 <input type="password" name="admin_password" class="calc-input" required placeholder="Kata sandi pengurus" aria-label="Kata sandi pengurus" autocomplete="current-password">

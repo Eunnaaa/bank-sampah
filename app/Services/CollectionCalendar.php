@@ -21,7 +21,7 @@ class CollectionCalendar
         $start = $month->startOfWeek(CarbonImmutable::MONDAY);
         $end = $month->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY);
 
-        $schedules = CollectionSchedule::forTenant($tenant->id)
+        $schedules = CollectionSchedule::forTenant($tenant->id)->with('officer:id,full_name')
             ->whereBetween('collection_date', [$start->toDateString(), $end->toDateString()])
             ->orderBy('collection_date')->orderBy('start_time')->get()
             ->groupBy(fn (CollectionSchedule $schedule): string => $schedule->collection_date->toDateString());

@@ -8,6 +8,7 @@ use App\Actions\ReverseDepositAction;
 use App\Http\Requests\ApproveDepositRequestRequest;
 use App\Http\Requests\StoreWeighingRequest;
 use App\Models\AuditLog;
+use App\Models\CollectionSchedule;
 use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Transaction;
@@ -41,14 +42,23 @@ class WeighingController extends Controller
         $categoriesById = $allCategories->keyBy('id');
         $pendingRequests = DepositRequest::forTenant(auth()->user()->tenant_id)->pending()
             ->whereHas('resident', fn (Builder $resident): Builder => $resident->active())
-            ->with('resident:id,full_name,phone_number,house_number,rt,rw')
-            ->oldest()->orderBy('id')->get()
+            ->with(['resident:id,full_name,phone_number,house_number,rt,rw', 'schedule.officer:id,full_name'])
+            ->oldest()->orderBy('id')->get();
+        $scheduleFilters = $pendingRequests->pluck('schedule')->filter()->unique('id')
+            ->sortBy(fn (CollectionSchedule $schedule): string => $schedule->collection_date->toDateString().' '.$schedule->start_time)
+            ->map(fn (CollectionSchedule $schedule): array => ['id' => $schedule->id, 'label' => $schedule->summaryLabel()])->values();
+        $pendingRequests = $pendingRequests
             ->map(fn (DepositRequest $depositRequest): array => [
                 'id' => $depositRequest->id,
                 'resident_id' => $depositRequest->resident_id,
                 'resident_name' => $depositRequest->resident->full_name,
                 'house_number' => $depositRequest->resident->house_number,
                 'notes' => $depositRequest->notes,
+                'schedule_id' => $depositRequest->collection_schedule_id,
+                'schedule_label' => $depositRequest->schedule
+                    ? ($depositRequest->schedule->status === CollectionSchedule::STATUS_CANCELLED ? 'Jadwal dibatalkan: ' : 'Jadwal: ').$depositRequest->schedule->summaryLabel()
+                    : 'Tanpa jadwal',
+                'is_my_schedule' => $depositRequest->schedule?->officer_id === auth()->id(),
                 'submitted_at' => $depositRequest->created_at->timezone(config('app.business_timezone'))->translatedFormat('d F Y, H:i'),
                 'items' => collect($depositRequest->items)->map(fn (array $item): array => $item + [
                     'name' => $categoriesById->get($item['category_id'])?->name ?? 'Komoditas tidak tersedia',
@@ -64,7 +74,7 @@ class WeighingController extends Controller
             'house_number' => '',
         ];
 
-        return view('admin.timbang', compact('residents', 'categories', 'residentDefaults', 'pendingRequests'));
+        return view('admin.timbang', compact('residents', 'categories', 'residentDefaults', 'pendingRequests', 'scheduleFilters'));
     }
 
     public function show(string $id)

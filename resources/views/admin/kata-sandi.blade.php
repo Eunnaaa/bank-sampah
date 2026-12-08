@@ -26,7 +26,7 @@
                 <input id="password_confirmation" name="password_confirmation" :type="showPasswords ? 'text' : 'password'" type="password" class="calc-input" autocomplete="new-password" minlength="8" maxlength="72" required>
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-                <button type="button" class="secondary-button" :aria-pressed="showPasswords.toString()" aria-pressed="false" @click="showPasswords = ! showPasswords">Tampilkan kata sandi</button>
+                <button type="button" class="secondary-button" :aria-pressed="showPasswords ? 'true' : 'false'" aria-pressed="false" @click="showPasswords = ! showPasswords">Tampilkan kata sandi</button>
                 <button type="submit" class="primary-button">Simpan Kata Sandi Baru</button>
             </div>
         </form>

@@ -61,6 +61,11 @@ class PublicController extends Controller
 
     public function terms()
     {
-        return view('syarat-ketentuan');
+        $tenant = Tenant::where('status', 'active')->where('code', config('app.public_tenant_code'))->first();
+        $guidedCategories = $tenant?->wasteCategories()->where('is_active', true)
+            ->where(fn (Builder $query): Builder => $query->whereNotNull('acceptance_criteria')->orWhereNotNull('preparation_guide'))
+            ->orderBy('name')->get() ?? collect();
+
+        return view('syarat-ketentuan', compact('guidedCategories'));
     }
 }

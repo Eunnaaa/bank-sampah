@@ -1,32 +1,23 @@
 @extends('layouts.warga', ['title' => 'Dashboard Nasabah — Si-BankSampah'])
 
 @section('warga_content')
-<div x-data="{
-    showChangePin: false,
-    showReceiptModal: false,
-    receiptData: null,
-    isLoadingReceipt: false,
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('residentDashboard', () => window.SiBank.merge(
+    window.SiBank.receiptViewer({{ Js::from(route('warga.transactions.show', '00000000-0000-0000-0000-000000000000')) }}),
+    {
+        showChangePin: false,
 
-    async viewReceipt(txId) {
-        this.isLoadingReceipt = true;
-        this.showReceiptModal = true;
-        try {
-            const resp = await fetch(`/warga/transaksi/${txId}`);
-            const json = await resp.json();
-            if (json.success) {
-                this.receiptData = json.data;
-            }
-        } catch (e) {
-            console.error('Gagal mengambil data struk', e);
-        } finally {
-            this.isLoadingReceipt = false;
-        }
+        openChangePin() {
+            this.showChangePin = true;
+        },
+
+        closeChangePin() {
+            this.showChangePin = false;
+        },
     },
-
-    get waUrl() {
-        return this.receiptData?.whatsappUrl || '#';
-    }
-}">
+)));
+</script>
+<div x-data="residentDashboard">
 
 <div style="display: flex; flex-direction: column; gap: 26px;">
     <!-- 1. Hero Header & Overview Summary (Mengacu pada Executive Header Admin) -->
@@ -58,10 +49,6 @@
                 <x-icon name="credit-card" size="16" />
                 <span>Kartu QR Nasabah</span>
             </a>
-            <button type="button" @click="showChangePin = true" class="secondary-button" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
-                <x-icon name="key" size="15" />
-                <span>Ganti PIN</span>
-            </button>
         </div>
     </div>
 
@@ -178,7 +165,7 @@
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px;">
             <!-- Modul 1: Riwayat Mutasi -->
-            <a href="{{ route('warga.riwayat') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#93c5fd'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('warga.riwayat') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="file-text" size="18" />
@@ -192,7 +179,7 @@
             </a>
 
             <!-- Modul 2: Katalog Harga -->
-            <a href="{{ route('home') }}#harga" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#fcd34d'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('home') }}#harga" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #fefce8; color: #ca8a04; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="tag" size="18" />
@@ -206,7 +193,7 @@
             </a>
 
             <!-- Modul 3: Kartu QR & Profil -->
-            <a href="{{ route('warga.profil') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#86efac'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('warga.profil') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #ecfdf5; color: #15803d; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="credit-card" size="18" />
@@ -220,7 +207,7 @@
             </a>
 
             <!-- Modul 4: Keamanan Akun & PIN -->
-            <div @click="showChangePin = true" style="cursor: pointer; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#c4b5fd'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <div @click="showChangePin = true" style="cursor: pointer; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #f5f3ff; color: #7c3aed; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="key" size="18" />
@@ -489,7 +476,7 @@
                                 <x-icon name="{{ $tx->type === 'deposit' ? 'scale' : 'arrow-up-right' }}" size="16" />
                             </div>
                             <div style="min-width: 0;">
-                                <a href="javascript:void(0)" @click="viewReceipt('{{ $tx->id }}')" style="font-weight: 700; color: #173f35; text-decoration: none; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px;" title="Klik untuk lihat struk digital">
+                                <a href="#" @click.prevent="viewReceipt('{{ $tx->id }}')" style="font-weight: 700; color: #173f35; text-decoration: none; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px;" title="Klik untuk lihat struk digital">
                                     <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $tx->reversal_of_id ? $tx->reversalLabel() : ($tx->type === 'deposit' ? 'Setoran Sampah Terpilah' : $tx->withdrawalChannelLabel()) }}</span>
                                     <x-icon name="file-text" size="13" class="text-emerald-600" />
                                 </a>
@@ -527,45 +514,45 @@
             <div x-show="isLoadingReceipt" style="text-align: center; padding: 20px; color: #64748b;">
                 Memuat data transaksi...
             </div>
-            <div x-show="!isLoadingReceipt && receiptData">
+            <div x-show="hasReceipt">
                 <div style="background: #f8faf8; border: 1px solid #e2e8f0; padding: 14px; border-radius: 10px; font-size: 0.88rem; line-height: 1.6;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Tanggal:</span>
-                        <strong x-text="receiptData?.date" style="color: #1e293b;"></strong>
+                        <strong x-text="receipt.date" style="color: #1e293b;"></strong>
                     </div>
-                    <div x-show="receiptData?.reversalOfId">
-                        <p><strong x-text="receiptData?.type === 'deposit' ? 'Setoran asal' : 'Pencairan asal'"></strong> <span x-text="receiptData?.reversalOfId"></span></p>
-                        <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
+                    <div x-show="isReversal">
+                        <p><strong x-text="reversalOriginLabel"></strong> <span x-text="receipt.reversalOfId"></span></p>
+                        <p><strong>Alasan koreksi</strong> <span x-text="receipt.notes"></span></p>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Nasabah:</span>
-                        <strong x-text="receiptData?.residentName" style="color: #173f35;"></strong>
+                        <strong x-text="receipt.residentName" style="color: #173f35;"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Alamat:</span>
-                        <span x-text="receiptData?.householdCode" style="color: #334155;"></span>
+                        <span x-text="receipt.householdCode" style="color: #334155;"></span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Petugas:</span>
-                        <span x-text="receiptData?.officerName" style="color: #334155;"></span>
+                        <span x-text="officerName" style="color: #334155;"></span>
                     </div>
 
                     <div style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px;">
-                        <template x-for="(it, i) in receiptData?.items" :key="i">
+                        <template x-for="(it, i) in receiptItems" :key="i">
                             <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                                <span x-text="`${it.name} (${it.weight} ${it.unit})`" style="color: #475569;"></span>
-                                <strong x-text="'Rp ' + Number(it.subtotal).toLocaleString('id-ID')" style="color: #0f172a;"></strong>
+                                <span x-text="itemShortLabel(it)" style="color: #475569;"></span>
+                                <strong x-text="itemSubtotal(it)" style="color: #0f172a;"></strong>
                             </div>
                         </template>
                     </div>
 
                     <div style="border-top: 1.5px solid #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 1rem; color: #166534;">
-                        <strong x-text="receiptData?.reversalOfId ? (receiptData?.type === 'deposit' ? 'Pengurangan Saldo:' : 'Pengembalian Saldo:') : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan:'"></strong>
-                        <strong x-text="'Rp ' + Math.abs(Number(receiptData?.totalAmount)).toLocaleString('id-ID')"></strong>
+                        <strong x-text="totalLabel"></strong>
+                        <strong x-text="totalText"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.9rem; color: #15803d;">
                         <span>Saldo Setelah Transaksi:</span>
-                        <strong x-text="receiptData?.newBalance == null ? 'Tidak tersedia untuk transaksi lama' : 'Rp ' + Number(receiptData.newBalance).toLocaleString('id-ID')"></strong>
+                        <strong x-text="newBalanceText"></strong>
                     </div>
                 </div>
             </div>

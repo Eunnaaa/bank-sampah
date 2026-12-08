@@ -26,6 +26,9 @@ class StoreWasteCategoryRequest extends FormRequest
             'name' => 'required|string|max:100',
             'unit' => 'required|in:kg,liter,unit',
             'price_per_unit' => 'required|integer|min:1|max:2147483647',
+            'acceptance_criteria' => ['nullable', 'string', 'max:255'],
+            'preparation_guide' => ['nullable', 'string', 'max:255'],
+            'ready_threshold' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
         ];
     }
 }

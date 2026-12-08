@@ -1,24 +1,60 @@
 @extends('layouts.app')
 
 @section('content')
-<main class="public-page" x-data="{
-    selectedCatId: '{{ $categories->first()?->id ?? '' }}',
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('savingsCalculator', () => ({
+    selectedCatId: {{ Js::from($categories->first()?->id ?? '') }},
     weightInput: 5,
     categories: {{ Js::from($categories) }},
+    presetWeights: [2, 5, 10, 20],
     co2Factor: 2.9,
+
     get selectedCategory() {
         return this.categories.find(c => c.id === this.selectedCatId) || this.categories[0] || null;
     },
+
+    get selectedUnit() {
+        return this.selectedCategory ? this.selectedCategory.unit : 'kg';
+    },
+
+    get isKgCategory() {
+        return this.selectedUnit === 'kg';
+    },
+
     get estimatedRupiah() {
-        return this.selectedCategory ? Math.round(this.weightInput * this.selectedCategory.price_per_unit) : 0;
+        return this.selectedCategory ? Math.round((Number(this.weightInput) || 0) * this.selectedCategory.price_per_unit) : 0;
     },
+
+    get estimatedRupiahFormatted() {
+        return this.formatRupiah(this.estimatedRupiah);
+    },
+
     get estimatedCo2Saved() {
-        return (this.weightInput * this.co2Factor).toFixed(1);
+        return ((Number(this.weightInput) || 0) * this.co2Factor).toFixed(1);
     },
+
     formatRupiah(num) {
         return 'Rp ' + Number(num).toLocaleString('id-ID');
-    }
-}">
+    },
+
+    categoryOptionLabel(cat) {
+        return cat.name + ' (Rp ' + Number(cat.price_per_unit).toLocaleString('id-ID') + ' / ' + cat.unit + ')';
+    },
+
+    presetClass(p) {
+        return Number(this.weightInput) === p ? 'active' : '';
+    },
+
+    setPreset(p) {
+        this.weightInput = p;
+    },
+
+    presetLabel(p) {
+        return p + ' ' + this.selectedUnit;
+    },
+})));
+</script>
+<main class="public-page" x-data="savingsCalculator">
     <!-- Hero Section -->
     <section class="public-hero">
         <div class="hero-orbit orbit-one"></div>
@@ -148,14 +184,14 @@
                     <label for="category-select">Pilih Jenis Sampah Terpilah</label>
                     <select id="category-select" class="calc-select" x-model="selectedCatId">
                         <template x-for="cat in categories" :key="cat.id">
-                            <option :value="cat.id" x-text="`${cat.name} (Rp ${Number(cat.price_per_unit).toLocaleString('id-ID')} / ${cat.unit})`"></option>
+                            <option :value="cat.id" x-text="categoryOptionLabel(cat)"></option>
                         </template>
                     </select>
                 </div>
 
                 <div class="calc-field">
                     <label for="weight-input">
-                        Perkiraan Berat / Volume (<span x-text="selectedCategory?.unit || 'kg'"></span>)
+                        Perkiraan Berat / Volume (<span x-text="selectedUnit"></span>)
                     </label>
                     <input
                         id="weight-input"
@@ -167,13 +203,13 @@
                     >
                     <div class="calc-presets">
                         <span>Pilihan cepat:</span>
-                        <template x-for="p in [2, 5, 10, 20]" :key="p">
+                        <template x-for="p in presetWeights" :key="p">
                             <button
                                 type="button"
                                 class="calc-preset-btn"
-                                :class="{ 'active': Number(weightInput) === p }"
-                                @click="weightInput = p"
-                                x-text="`${p} ${selectedCategory?.unit || 'kg'}`"
+                                :class="presetClass(p)"
+                                @click="setPreset(p)"
+                                x-text="presetLabel(p)"
                             ></button>
                         </template>
                     </div>
@@ -183,10 +219,10 @@
             <div class="calc-result-box">
                 <div>
                     <div class="calc-result-title">Estimasi Tabungan Masuk</div>
-                    <div class="calc-result-amount" x-text="formatRupiah(estimatedRupiah)"></div>
+                    <div class="calc-result-amount" x-text="estimatedRupiahFormatted"></div>
                     <div class="calc-eco-pill">
                         <span><x-icon name="leaf" size="16" /></span>
-                        <span x-show="selectedCategory?.unit === 'kg'">Mencegah ~<span x-text="estimatedCo2Saved"></span> kg emisi CO2</span>
+                        <span x-show="isKgCategory">Mencegah ~<span x-text="estimatedCo2Saved"></span> kg emisi CO2</span>
                     </div>
                 </div>
                 <a href="{{ route('warga.dashboard') }}" class="calc-action-link">

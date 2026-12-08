@@ -70,19 +70,20 @@ class DatabaseSeeder extends Seeder
 
         // 3. Katalog Komoditas Aktif
         $categories = [
-            ['name' => 'Plastik PET (Botol/Gelas Bening)', 'unit' => 'kg', 'price_per_unit' => 3500],
-            ['name' => 'Kardus & Kertas Campur', 'unit' => 'kg', 'price_per_unit' => 2200],
-            ['name' => 'Besi & Logam Daur Ulang', 'unit' => 'kg', 'price_per_unit' => 4500],
-            ['name' => 'Minyak Jelantah Rumah Tangga', 'unit' => 'liter', 'price_per_unit' => 6000],
+            ['name' => 'Plastik PET (Botol/Gelas Bening)', 'unit' => 'kg', 'price_per_unit' => 3500, 'ready_threshold' => 50,
+                'acceptance_criteria' => 'Bersih dari sisa cairan manis atau minyak', 'preparation_guide' => 'Bilas, lalu kempeskan bila memungkinkan'],
+            ['name' => 'Kardus & Kertas Campur', 'unit' => 'kg', 'price_per_unit' => 2200, 'ready_threshold' => 30,
+                'acceptance_criteria' => 'Kering, tidak terkena air, minyak, atau lumpur', 'preparation_guide' => 'Lipat rata dan ikat'],
+            ['name' => 'Besi & Logam Daur Ulang', 'unit' => 'kg', 'price_per_unit' => 4500, 'ready_threshold' => 50,
+                'acceptance_criteria' => null, 'preparation_guide' => null],
+            ['name' => 'Minyak Jelantah Rumah Tangga', 'unit' => 'liter', 'price_per_unit' => 6000, 'ready_threshold' => 20,
+                'acceptance_criteria' => 'Bebas endapan makanan berat', 'preparation_guide' => 'Simpan dalam wadah tertutup rapat'],
         ];
 
         foreach ($categories as $cat) {
-            WasteCategory::create([
+            WasteCategory::create($cat + [
                 'id' => Str::uuid(),
                 'tenant_id' => $tenant->id,
-                'name' => $cat['name'],
-                'unit' => $cat['unit'],
-                'price_per_unit' => $cat['price_per_unit'],
                 'is_active' => true,
             ]);
         }

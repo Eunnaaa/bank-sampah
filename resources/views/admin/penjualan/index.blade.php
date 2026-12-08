@@ -103,12 +103,12 @@
             <div class="metric-topline">
                 <span class="metric-icon blue"><x-icon name="coins" size="18" /></span>
             </div>
-            <span class="metric-label">Estimasi Nilai Stok</span>
+            <span class="metric-label">Nilai Persediaan</span>
             <div class="metric-value-row">
                 <strong>Rp {{ number_format($metrics['total_stock_value'], 0, ',', '.') }}</strong>
             </div>
             <div class="metric-foot">
-                <span>Berdasarkan harga beli di katalog saat ini</span>
+                <span>Modal sisa stok, dinilai dengan harga beli saat ditimbang (FIFO)</span>
             </div>
         </article>
 
@@ -129,12 +129,12 @@
             <div class="metric-topline">
                 <span class="metric-icon violet"><x-icon name="award" size="18" /></span>
             </div>
-            <span class="metric-label">Laba Kotor</span>
+            <span class="metric-label">Laba Setelah Susut</span>
             <div class="metric-value-row">
-                <strong style="color: #15803d;">Rp {{ number_format($metrics['total_gross_profit'], 0, ',', '.') }}</strong>
+                <strong style="color: {{ $metrics['profit_after_shrinkage'] < 0 ? '#b91c1c' : '#15803d' }};">Rp {{ number_format($metrics['profit_after_shrinkage'], 0, ',', '.') }}</strong>
             </div>
             <div class="metric-foot">
-                <span>Selisih harga jual vs harga beli</span>
+                <span>Laba penjualan Rp {{ number_format($metrics['total_gross_profit'], 0, ',', '.') }} − susut opname Rp {{ number_format($metrics['total_shrinkage_value'], 0, ',', '.') }}</span>
             </div>
         </article>
     </section>
@@ -161,7 +161,7 @@
                         <th style="padding: 10px 12px;">Opname</th>
                         <th style="padding: 10px 12px;">Stok di Gudang</th>
                         <th style="padding: 10px 12px;">Tarif Beli Warga</th>
-                        <th style="padding: 10px 12px;">Estimasi Nilai Stok</th>
+                        <th style="padding: 10px 12px;">Nilai Modal Stok</th>
                         <th style="padding: 10px 12px; text-align: center;">Status Logistik</th>
                     </tr>
                 </thead>
@@ -190,12 +190,12 @@
                             Rp {{ number_format($item['buying_price'], 0, ',', '.') }} / {{ $item['unit'] }}
                         </td>
                         <td style="padding: 12px; font-weight: 700; color: #1e293b;">
-                            Rp {{ number_format($item['estimated_stock_value'], 0, ',', '.') }}
+                            Rp {{ number_format($item['stock_value'], 0, ',', '.') }}
                         </td>
                         <td style="padding: 12px; text-align: center;">
-                            @if($item['unit'] === 'kg' && $item['stock_weight'] >= 50)
+                            @if($item['is_ready_to_haul'])
                                 <span style="background: #fef3c7; color: #92400e; font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 8px; border: 1px solid #fde68a;">
-                                    🚛 Siap Angkut (≥50 kg)
+                                    🚛 Siap Angkut (≥{{ rtrim(rtrim(number_format($item['ready_threshold'], 2, ',', '.'), '0'), ',') }} {{ $item['unit'] }})
                                 </span>
                             @elseif($item['stock_weight'] > 0)
                                 <span style="background: #ecfdf5; color: #065f46; font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 8px; border: 1px solid #a7f3d0;">

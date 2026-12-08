@@ -29,6 +29,7 @@ class Transaction extends Model
         'cash_unavailable' => 'Kas tunai belum cukup',
         'resident_request' => 'Dibatalkan atas permintaan warga',
         'not_collected' => 'Dana tidak diambil',
+        'transfer_failed' => 'Transfer ke rekening warga gagal',
     ];
 
     #[Scope]
@@ -46,9 +47,10 @@ class Transaction extends Model
         'request_id', 'request_hash', 'balance_after', 'receipt_snapshot', 'reversal_of_id',
         'resident_approved_at', 'payout_status', 'payout_channel', 'payout_destination', 'payout_paid_at',
         'payout_resolved_by', 'payout_cancelled_at', 'payout_cancellation_reason', 'payout_approved_at',
+        'payout_proof_path', 'payout_reference', 'payout_whatsapp_sent_at', 'payout_whatsapp_error',
     ];
 
-    protected $hidden = ['request_hash', 'payout_destination', 'receipt_snapshot'];
+    protected $hidden = ['request_hash', 'payout_destination', 'receipt_snapshot', 'payout_proof_path'];
 
     protected $casts = [
         'total_amount' => 'integer',
@@ -58,6 +60,7 @@ class Transaction extends Model
         'payout_paid_at' => 'datetime',
         'payout_cancelled_at' => 'datetime',
         'payout_approved_at' => 'datetime',
+        'payout_whatsapp_sent_at' => 'datetime',
         'payout_destination' => 'encrypted',
     ];
 
@@ -171,6 +174,21 @@ class Transaction extends Model
     public function withdrawalChannelLabel(): string
     {
         return DisbursementService::CHANNELS[$this->withdrawalChannel()] ?? DisbursementService::CHANNELS['tunai'];
+    }
+
+    public function isCashPayout(): bool
+    {
+        return $this->withdrawalChannel() === 'tunai';
+    }
+
+    /**
+     * Rekening tujuan tersamar. Tujuan lengkap dihapus setelah pencairan selesai, jadi struk menyimpan versi tersamarnya.
+     */
+    public function maskedPayoutDestination(): ?string
+    {
+        $destination = $this->receipt_snapshot['destinationLabel'] ?? $this->payout_destination;
+
+        return $destination === null ? null : DisbursementService::maskAccountNumber($destination);
     }
 
     #[Scope]

@@ -34,14 +34,14 @@ class AuditRegressionTest extends TestCase
 
         $this->actingAs($admin)->get('/admin/petugas')
             ->assertOk()
-            ->assertSee('\\u0022name\\u0022:\\u0022Pak Ma\\\\u0027ruf\\u0022', false)
-            ->assertSee('menghapus akun petugas Pak Ma\\u0027ruf?', false)
+            ->assertSee('&quot;name&quot;:&quot;Pak Ma\\u0027ruf&quot;', false)
+            ->assertSee('data-confirm="Apakah Anda yakin ingin menghapus akun petugas Pak Ma&#039;ruf?"', false)
             ->assertDontSee("Pak Ma&#039;ruf' }", false)
             ->assertDontSee("petugas Pak Ma&#039;ruf?'", false);
         $this->get('/admin/kategori')
             ->assertOk()
-            ->assertSee('menghapus komoditas Kertas Ma\\u0027had?', false)
-            ->assertDontSee('komoditas Kertas Ma&#039;had?', false);
+            ->assertSee('data-confirm="Apakah Anda yakin ingin menghapus komoditas Kertas Ma&#039;had?', false)
+            ->assertDontSee("Kertas Ma'had?", false);
     }
 
     public function test_category_price_above_the_column_limit_is_refused_with_a_validation_error(): void
@@ -126,12 +126,17 @@ class AuditRegressionTest extends TestCase
 
     public function test_pages_send_headers_that_block_framing_and_content_sniffing(): void
     {
-        $this->get('/login')
-            ->assertOk()
+        $response = $this->get('/login')->assertOk();
+        preg_match('/<script[^>]*nonce="([^"]+)"/', $response->getContent(), $match);
+        $nonce = $match[1] ?? '';
+        $this->assertNotSame('', $nonce);
+        $this->assertDoesNotMatchRegularExpression('/<script(?![^>]*nonce="'.preg_quote($nonce, '/').'")[^>]*>/', $response->getContent());
+
+        $response
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-            ->assertHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'")
+            ->assertHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'nonce-{$nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'")
             ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
             ->assertHeaderMissing('Strict-Transport-Security');
     }
@@ -140,11 +145,50 @@ class AuditRegressionTest extends TestCase
     {
         $this->get('/login')
             ->assertOk()
-            ->assertSee('js/alpine-3.17.5.min.js" integrity="sha384-', false)
+            ->assertSee('js/alpine-csp-3.17.5.min.js" integrity="sha384-', false)
             ->assertSee('css/fonts.css', false)
             ->assertDontSee('cdn.jsdelivr.net', false)
             ->assertDontSee('fonts.googleapis.com', false);
-        $this->assertFileExists(public_path('js/alpine-3.17.5.min.js'));
+        $this->assertFileExists(public_path('js/alpine-csp-3.17.5.min.js'));
+    }
+
+    #[TestWith(['admin.weighing.index'])]
+    #[TestWith(['admin.schedules.index'])]
+    #[TestWith(['admin.residents.index'])]
+    #[TestWith(['admin.sales.create'])]
+    public function test_staff_page_loads_the_csp_compatible_alpine_build(string $routeName): void
+    {
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+        $asset = 'js/alpine-csp-3.17.5.min.js';
+
+        $response = $this->actingAs($officer)->get(route($routeName));
+
+        $response->assertOk()
+            ->assertSee($asset.'" integrity="sha384-', false)
+            ->assertDontSee('js/alpine-3.17.5.min.js', false);
+        $this->assertStringNotContainsString("'unsafe-eval'", $response->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_resident_deposit_request_page_loads_the_csp_compatible_alpine_build(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+
+        $response = $this->withSession(['resident_id' => $resident->id])->get(route('warga.deposits.index'));
+
+        $response->assertOk()
+            ->assertSee('js/alpine-csp-3.17.5.min.js" integrity="sha384-', false)
+            ->assertDontSee('js/alpine-3.17.5.min.js', false);
+        $this->assertStringNotContainsString("'unsafe-eval'", $response->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_home_page_loads_the_csp_compatible_alpine_build(): void
+    {
+        $response = $this->get(route('home'));
+
+        $response->assertOk()
+            ->assertSee('js/alpine-csp-3.17.5.min.js" integrity="sha384-', false)
+            ->assertDontSee('js/alpine-3.17.5.min.js', false);
+        $this->assertStringNotContainsString("'unsafe-eval'", $response->headers->get('Content-Security-Policy'));
     }
 
     public function test_unknown_address_shows_the_indonesian_not_found_page(): void

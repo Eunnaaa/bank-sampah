@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BalanceController;
+use App\Models\DepositRequest;
 use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\Transaction;
@@ -331,6 +332,91 @@ class ResidentProfileTest extends TestCase
 
         $response->assertNotFound();
         $this->assertNull($resident->refresh()->activation_token_hash);
+    }
+
+    public function test_staff_can_delete_a_resident_without_history_when_they_moved_out(): void
+    {
+        $resident = $this->createResident(['balance' => 0]);
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+
+        $response = $this->actingAs($officer)->from('/admin/warga')->delete(route('admin.residents.destroy', $resident->id), [
+            'reason_category' => 'moved_out',
+            'reason_note' => 'Pindah ke luar kota',
+        ]);
+
+        $response->assertRedirect('/admin/warga')
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('profiles', ['id' => $resident->id]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'DELETE_RESIDENT',
+            'actor_id' => $officer->id,
+            'target_id' => $resident->id,
+        ]);
+    }
+
+    public function test_staff_deactivates_a_resident_with_transaction_history_when_removed(): void
+    {
+        $resident = $this->createResident(['balance' => 0]);
+        $category = WasteCategory::where('tenant_id', $resident->tenant_id)->firstOrFail();
+        $resident->transactions()->create([
+            'type' => 'deposit',
+            'total_amount' => 5000,
+        ]);
+        $pendingRequest = DepositRequest::create([
+            'tenant_id' => $resident->tenant_id,
+            'resident_id' => $resident->id,
+            'items' => [['category_id' => $category->id, 'weight' => 1]],
+            'status' => DepositRequest::STATUS_PENDING,
+        ]);
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+
+        $response = $this->actingAs($officer)->from('/admin/warga')->delete(route('admin.residents.destroy', $resident->id), [
+            'reason_category' => 'moved_out',
+        ]);
+
+        $response->assertRedirect('/admin/warga')
+            ->assertSessionHas('success');
+        $resident->refresh();
+        $this->assertNotNull($resident->deactivated_at);
+        $this->assertNull($resident->pin_hash);
+        $this->assertSame(DepositRequest::STATUS_CANCELLED, $pendingRequest->fresh()->status);
+        $this->assertDatabaseHas('transactions', ['resident_id' => $resident->id, 'total_amount' => 5000]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'DEACTIVATE_RESIDENT',
+            'actor_id' => $officer->id,
+            'target_id' => $resident->id,
+        ]);
+    }
+
+    public function test_staff_cannot_remove_a_resident_who_still_has_a_balance(): void
+    {
+        $resident = $this->createResident(['balance' => 15000]);
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+
+        $response = $this->actingAs($officer)->from('/admin/warga')->delete(route('admin.residents.destroy', $resident->id), [
+            'reason_category' => 'moved_out',
+        ]);
+
+        $response->assertRedirect('/admin/warga')
+            ->assertSessionHas('error');
+        $this->assertNull($resident->refresh()->deactivated_at);
+    }
+
+    public function test_staff_from_another_tenant_cannot_remove_a_resident(): void
+    {
+        $resident = $this->createResident(['balance' => 0]);
+        $otherTenant = Tenant::factory()->create();
+        $otherOfficer = Profile::factory()->create([
+            'tenant_id' => $otherTenant->id,
+            'role' => 'officer',
+            'password_hash' => Hash::make('petugas123456'),
+        ]);
+
+        $this->actingAs($otherOfficer)->delete(route('admin.residents.destroy', $resident->id), [
+            'reason_category' => 'moved_out',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('profiles', ['id' => $resident->id, 'deactivated_at' => null]);
     }
 
     /**

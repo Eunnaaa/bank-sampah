@@ -1,7 +1,28 @@
 @extends('layouts.admin', ['title' => 'Manajemen Petugas RT — Si-BankSampah'])
 
 @section('admin_content')
-<div x-data="{ showAddModal: false, showResetModal: false, selectedOfficer: null }">
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('officerManager', () => ({
+    showAddModal: false,
+    showResetModal: false,
+    selectedOfficer: null,
+    resetUrlTemplate: {{ Js::from(route('admin.officers.reset-password', '00000000-0000-0000-0000-000000000000')) }},
+
+    openReset(event) {
+        this.selectedOfficer = JSON.parse(event.currentTarget.dataset.officer);
+        this.showResetModal = true;
+    },
+
+    get selectedOfficerName() {
+        return this.selectedOfficer ? this.selectedOfficer.name : '';
+    },
+
+    get resetActionUrl() {
+        return this.selectedOfficer ? this.resetUrlTemplate.replace(window.SiBank.UUID_PLACEHOLDER, this.selectedOfficer.id) : '';
+    },
+})));
+</script>
+<div x-data="officerManager">
     <!-- Header Halaman -->
     <header class="admin-page-heading">
         <div>
@@ -102,7 +123,9 @@
                         <div style="display: inline-flex; align-items: center; gap: 8px;">
                             @unless($officer->isDeactivated())
                             <button
-                                @click="selectedOfficer = {{ Js::from(['id' => $officer->id, 'name' => $officer->full_name]) }}; showResetModal = true"
+                                type="button"
+                                data-officer="{{ Js::encode(['id' => $officer->id, 'name' => $officer->full_name]) }}"
+                                @click="openReset"
                                 class="secondary-button"
                                 style="padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;"
                                 title="Reset Kata Sandi"
@@ -110,7 +133,7 @@
                                 <x-icon name="lock" size="14" />
                                 <span>Ganti Sandi</span>
                             </button>
-                            <form action="{{ route('admin.officers.deactivate', $officer->id) }}" method="POST" onsubmit="return confirm({{ Js::from('Cabut akses petugas '.$officer->full_name.'?') }});">
+                            <form action="{{ route('admin.officers.deactivate', $officer->id) }}" method="POST" data-confirm="{{ 'Cabut akses petugas '.$officer->full_name.'?' }}">
                                 @csrf
                                 <button type="submit" class="secondary-button">Nonaktifkan</button>
                             </form>
@@ -122,7 +145,7 @@
                             @endunless
 
                             @if(!$officer->officer_transactions_count && !$officer->officer_sales_exists)
-                            <form action="{{ route('admin.officers.destroy', $officer->id) }}" method="POST" onsubmit="return confirm({{ Js::from('Apakah Anda yakin ingin menghapus akun petugas '.$officer->full_name.'?') }});" style="display: inline;">
+                            <form action="{{ route('admin.officers.destroy', $officer->id) }}" method="POST" data-confirm="{{ 'Apakah Anda yakin ingin menghapus akun petugas '.$officer->full_name.'?' }}" style="display: inline;">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" style="background: none; border: 1px solid #fecaca; color: #dc2626; padding: 6px 8px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center;" title="Hapus Akun">
@@ -209,10 +232,10 @@
             </div>
 
             <p style="margin: 0 0 14px; color: #64748b; font-size: 13px;">
-                Perbarui kata sandi untuk petugas <strong x-text="selectedOfficer?.name" style="color: #173f35;"></strong>.
+                Perbarui kata sandi untuk petugas <strong x-text="selectedOfficerName" style="color: #173f35;"></strong>.
             </p>
 
-            <form :action="'{{ url('/admin/petugas') }}/' + (selectedOfficer?.id ?? '') + '/reset-password'" method="POST" style="display: grid; gap: 14px;">
+            <form :action="resetActionUrl" method="POST" style="display: grid; gap: 14px;">
                 @csrf
                 <div>
                     <label for="reset-modal-new-password" style="display: block; font-size: 12.5px; font-weight: 700; color: #2d4239; margin-bottom: 4px;">Kata Sandi Baru (Min. 8 Karakter)</label>

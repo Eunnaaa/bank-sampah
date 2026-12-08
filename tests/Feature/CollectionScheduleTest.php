@@ -6,6 +6,7 @@ use App\Models\CollectionSchedule;
 use App\Models\Profile;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class CollectionScheduleTest extends TestCase
@@ -133,6 +134,86 @@ class CollectionScheduleTest extends TestCase
 
         $this->assertSame(['Jadwal pengepulan baru', 'Jadwal pengepulan diubah', 'Jadwal pengepulan dibatalkan'], $titles());
         $this->assertSame(0, $otherResident->notifications()->count());
+    }
+
+    public function test_admin_assigns_an_officer_and_residents_are_told_who_is_on_duty(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $admin = Profile::where('role', 'admin')->firstOrFail();
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+        $resident = Profile::where('role', 'resident')->where('tenant_id', $admin->tenant_id)->firstOrFail();
+        $payload = ['title' => 'Penimbangan rutin', 'collection_date' => '2026-12-05', 'start_time' => '08:00', 'end_time' => '11:00', 'location' => 'Pos RT'];
+        $this->actingAs($admin);
+
+        $this->post(route('admin.schedules.store'), $payload + ['officer_id' => $officer->id])->assertSessionHasNoErrors();
+        $schedule = CollectionSchedule::where('location', 'Pos RT')->sole();
+        $this->put(route('admin.schedules.update', $schedule), $payload + ['officer_id' => ''])->assertSessionHasNoErrors();
+
+        $this->assertNull($schedule->fresh()->officer_id);
+        $this->assertSame([
+            'Penimbangan rutin: Sabtu, 05 Desember 2026, 08:00 sampai 11:00 WIB di Pos RT. Petugas: Pak RT Slamet.',
+            'Penimbangan rutin: Sabtu, 05 Desember 2026, 08:00 sampai 11:00 WIB di Pos RT. Petugas: Semua petugas.',
+        ], $resident->notifications()->oldest()->get()->pluck('data.message')->all());
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'CREATE_COLLECTION_SCHEDULE', 'target_id' => $schedule->id,
+            'details' => 'Menambah jadwal pengepulan: Penimbangan rutin, 05 Des 2026 08:00 sampai 11:00 WIB di Pos RT, petugas Pak RT Slamet (Terjadwal)',
+        ]);
+    }
+
+    public function test_residents_see_the_officer_on_duty_in_the_schedule_calendar(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', 'Asia/Jakarta'));
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        CollectionSchedule::factory()->create([
+            'tenant_id' => $resident->tenant_id, 'collection_date' => '2026-12-05', 'location' => 'Pos Melati',
+            'officer_id' => Profile::where('role', 'officer')->firstOrFail()->id,
+        ]);
+
+        $this->withSession(['resident_id' => $resident->id])->get(route('warga.schedules.index'))->assertOk()
+            ->assertSee('08:00 sampai 11:00 WIB · Pos Melati · Petugas: Pak RT Slamet');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    #[DataProvider('ineligibleOfficers')]
+    public function test_schedule_rejects_an_officer_who_is_not_active_staff_of_the_rt(array $attributes, bool $ownTenant): void
+    {
+        $admin = Profile::where('role', 'admin')->firstOrFail();
+        $candidate = Profile::factory()->create($attributes + ($ownTenant ? ['tenant_id' => $admin->tenant_id] : []));
+
+        $this->actingAs($admin)->post(route('admin.schedules.store'), [
+            'title' => 'Penimbangan', 'collection_date' => now(config('app.business_timezone'))->addDay()->toDateString(),
+            'start_time' => '08:00', 'location' => 'Pos Uji', 'officer_id' => $candidate->id,
+        ])->assertSessionHasErrors(['officer_id' => 'Pilih petugas aktif dari RT Anda.']);
+
+        $this->assertDatabaseMissing('collection_schedules', ['location' => 'Pos Uji']);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, bool}>
+     */
+    public static function ineligibleOfficers(): array
+    {
+        return [
+            'officer of another RT' => [['role' => 'officer'], false],
+            'deactivated officer' => [['role' => 'officer', 'deactivated_at' => '2026-12-01 08:00:00'], true],
+            'resident' => [[], true],
+        ];
+    }
+
+    public function test_deactivating_an_officer_opens_their_upcoming_schedules_to_all_staff(): void
+    {
+        $admin = Profile::where('role', 'admin')->firstOrFail();
+        $officer = Profile::where('role', 'officer')->firstOrFail();
+        $own = CollectionSchedule::factory()->state(['tenant_id' => $admin->tenant_id, 'officer_id' => $officer->id]);
+        $upcoming = $own->create();
+        $done = $own->create(['status' => CollectionSchedule::STATUS_DONE]);
+
+        $this->actingAs($admin)->post(route('admin.officers.deactivate', $officer))->assertSessionHas('success');
+
+        $this->assertNull($upcoming->fresh()->officer_id);
+        $this->assertSame($officer->id, $done->fresh()->officer_id);
     }
 
     public function test_scheduled_command_marks_only_past_scheduled_collections_as_done(): void

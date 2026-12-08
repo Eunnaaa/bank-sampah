@@ -67,7 +67,9 @@ class InventoryService
                 'adjustment_weight' => $adjustmentWeight,
                 'shrinkage_value' => (int) ($adjustment?->shrinkage_value ?? 0),
                 'stock_weight' => $currentStock,
-                'estimated_stock_value' => (int) round(max(0, $currentStock) * $cat->price_per_unit),
+                'ready_threshold' => $cat->ready_threshold === null ? null : (float) $cat->ready_threshold,
+                'is_ready_to_haul' => $cat->ready_threshold !== null && $currentStock >= (float) $cat->ready_threshold,
+                'stock_value' => $currentStock > 0 ? $this->remainingCost($cat) : 0,
                 'total_revenue' => (int) ($out?->total_revenue ?? 0),
                 'total_profit' => (int) ($out?->total_profit ?? 0),
             ];
@@ -80,15 +82,16 @@ class InventoryService
     public function getInventoryMetrics(Collection $summary): array
     {
         $totalStockKg = $summary->where('unit', 'kg')->sum(fn (array $item) => max(0, $item['stock_weight']));
-        $totalStockValue = $summary->sum('estimated_stock_value');
-        $totalRevenue = $summary->sum('total_revenue');
         $totalProfit = $summary->sum('total_profit');
+        $totalShrinkage = $summary->sum('shrinkage_value');
 
         return [
             'total_stock_kg' => round($totalStockKg, 2),
-            'total_stock_value' => $totalStockValue,
-            'total_offtaker_revenue' => $totalRevenue,
+            'total_stock_value' => $summary->sum('stock_value'),
+            'total_offtaker_revenue' => $summary->sum('total_revenue'),
             'total_gross_profit' => $totalProfit,
+            'total_shrinkage_value' => $totalShrinkage,
+            'profit_after_shrinkage' => $totalProfit - $totalShrinkage,
         ];
     }
 
@@ -135,6 +138,21 @@ class InventoryService
         }
 
         throw ValidationException::withMessages(['items' => "Stok {$category->name} tidak mencukupi."]);
+    }
+
+    /**
+     * Modal sisa stok: bagian lot FIFO yang belum terjual atau terhapus opname, dinilai dengan harga beli saat ditimbang.
+     * Pembulatannya sama dengan modal penjualan, jadi modal setoran = modal terjual + nilai susut + modal sisa stok.
+     */
+    public function remainingCost(WasteCategory $category): int
+    {
+        $lots = $this->lots($category);
+        $cost = 0;
+        foreach ($this->availableRanges($lots, $this->consumedRanges($category, $lots)) as ['start' => $start, 'end' => $end, 'price' => $price]) {
+            $cost += self::priceForWeight($end, $price) - self::priceForWeight($start, $price);
+        }
+
+        return $cost;
     }
 
     public function assertDepositHasNotBeenSold(WasteCategory $category, Transaction $deposit): void

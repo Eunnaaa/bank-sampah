@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Actions\ResolveWithdrawalAction;
 use App\Models\AuditLog;
 use App\Models\Profile;
 use App\Models\Transaction;
 use App\Services\DisbursementService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -14,6 +17,7 @@ class DisbursementTest extends TestCase
 {
     public function test_admin_can_disburse_a_legacy_pending_bank_transfer(): void
     {
+        Storage::fake('local');
         $resident = Profile::where('role', 'resident')->firstOrFail();
         $resident->update(['balance' => 30000]);
         $admin = Profile::where('role', 'admin')->firstOrFail();
@@ -39,7 +43,10 @@ class DisbursementTest extends TestCase
         $this->post($resolveUrl, ['status' => 'paid'])->assertForbidden();
 
         $this->actingAs($admin)->from(route('admin.withdrawals.index'))->post($resolveUrl, ['status' => 'paid'])
+            ->assertSessionHasErrors(['payout_proof' => ResolveWithdrawalAction::PROOF_REQUIRED_MESSAGE]);
+        $this->post($resolveUrl, ['status' => 'paid', 'payout_proof' => UploadedFile::fake()->image('bukti.jpg')])
             ->assertSessionHas('withdrawal_receipt.id', $transaction->id);
+        Storage::disk('local')->assertExists($transaction->fresh()->payout_proof_path);
 
         $receipt = session('withdrawal_receipt');
         $this->assertSame('Transfer Rekening Bank', $receipt['channelLabel']);

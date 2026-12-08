@@ -31,9 +31,13 @@
                 </div>
                 <p>Sampah yang dapat disetorkan harus memenuhi standar mutu dan kebersihan dasar:</p>
                 <ul>
-                    <li><strong>Plastik &amp; Botol:</strong> Bersih dari sisa cairan manis/minyak dan dikempeskan bila memungkinkan.</li>
-                    <li><strong>Kardus &amp; Kertas:</strong> Kering, tidak terkena air, minyak, atau lumpur.</li>
-                    <li><strong>Minyak Jelantah:</strong> Bebas endapan makanan berat dan dikemas dalam wadah tertutup rapat.</li>
+                    @forelse($guidedCategories as $category)
+                        <li><strong>{{ $category->name }}:</strong> {{ $category->sortingGuide() }}</li>
+                    @empty
+                        <li><strong>Plastik &amp; Botol:</strong> Bersih dari sisa cairan manis/minyak dan dikempeskan bila memungkinkan.</li>
+                        <li><strong>Kardus &amp; Kertas:</strong> Kering, tidak terkena air, minyak, atau lumpur.</li>
+                        <li><strong>Minyak Jelantah:</strong> Bebas endapan makanan berat dan dikemas dalam wadah tertutup rapat.</li>
+                    @endforelse
                 </ul>
             </article>
 
@@ -66,12 +70,13 @@
                     <span class="terms-num">05</span>
                     <h2>Pencairan Saldo Tabungan</h2>
                 </div>
-                <p>Nasabah dapat mengajukan pencairan tunai di Pos RT melalui menu Pencairan.</p>
+                <p>Nasabah dapat mengajukan pencairan tunai di Pos RT, atau transfer ke rekening atas namanya, melalui menu Pencairan.</p>
                 <ul>
                     <li>Nasabah memasukkan nominal dan PIN. Pengurus memeriksa saldo dan ketersediaan kas sebelum menyetujui pengajuan.</li>
                     <li>Saldo ditahan setelah pengajuan disetujui. Nasabah dapat mengambil uang tunai pada jam layanan Pos RT.</li>
                     <li>Nasabah membawa identitas dan membuat kode ambil sekali pakai dengan PIN dan kunci pencairan. Kode berlaku 10 menit.</li>
                     <li>Bukti terbit setelah pengurus mengonfirmasi penyerahan uang tunai. Pembatalan mengembalikan saldo yang ditahan.</li>
+                    <li>Rekening transfer baru dapat dipakai setelah petugas memverifikasinya secara langsung dengan kartu identitas nasabah. Pengurus mengunggah bukti transfer yang dapat dilihat nasabah di riwayat pencairan.</li>
                 </ul>
             </article>
 

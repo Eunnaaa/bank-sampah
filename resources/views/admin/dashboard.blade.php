@@ -1,33 +1,29 @@
 @extends('layouts.admin')
 
 @section('admin_content')
-<div x-data="{
-    showReceiptModal: false,
-    receiptData: null,
-    isLoadingReceipt: false,
-
-    async viewReceipt(txId) {
-        this.isLoadingReceipt = true;
-        this.showReceiptModal = true;
-        try {
-            const resp = await fetch(`/admin/transaksi/${txId}`);
-            const json = await resp.json();
-            if (json.success) {
-                this.receiptData = json.data;
-            }
-        } catch (e) {
-            console.error('Gagal mengambil data struk', e);
-        } finally {
-            this.isLoadingReceipt = false;
-        }
-    },
-
-    get waUrl() {
-        return this.receiptData?.whatsappUrl || '#';
-    }
-}">
+<script nonce="{{ $cspNonce ?? '' }}">
+document.addEventListener('alpine:init', () => Alpine.data('adminDashboard', () => window.SiBank.receiptViewer(
+    {{ Js::from(route('admin.transactions.show', '00000000-0000-0000-0000-000000000000')) }}
+)));
+</script>
+<div x-data="adminDashboard">
 
 <div style="display: flex; flex-direction: column; gap: 26px;">
+    @if($sensitiveOfficerActivity->isNotEmpty())
+        <section class="table-card" aria-labelledby="officer-activity-heading" style="padding: 16px 20px;">
+            <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center;">
+                <h2 id="officer-activity-heading" style="margin: 0; font-size: 1rem; color: #173f35;">Tindakan Sensitif Petugas (7 Hari Terakhir)</h2>
+                <a href="{{ route('admin.audit-log.index') }}" class="btn-outline-small">Buka Log Audit</a>
+            </div>
+            <p style="margin: 6px 0 10px; font-size: 0.85rem; color: #5d6b63;">Periksa penghapusan warga, perubahan harga, penerbitan kunci, dan verifikasi rekening yang dilakukan petugas.</p>
+            <ul style="margin: 0; padding-left: 18px; font-size: 0.88rem; display: flex; flex-direction: column; gap: 4px;">
+                @foreach($sensitiveOfficerActivity as $log)
+                    <li><strong>{{ $log->actor_name }}</strong> · {{ $log->details }} <small style="color: #5d6b63;">({{ $log->created_at->timezone(config('app.business_timezone'))->translatedFormat('d M Y, H:i') }})</small></li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     <!-- 1. Hero Header & Overview Summary -->
     <div class="hero-row" style="display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
         <div>
@@ -224,7 +220,7 @@
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px;">
             <!-- Modul 1: Timbang -->
-            <a href="{{ route('admin.weighing.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#86efac'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('admin.weighing.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #ecfdf5; color: #15803d; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="scale" size="18" />
@@ -238,7 +234,7 @@
             </a>
 
             <!-- Modul Gudang & Pengepul -->
-            <a href="{{ route('admin.sales.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#38bdf8'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('admin.sales.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #f0f9ff; color: #0284c7; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="package" size="18" />
@@ -247,12 +243,12 @@
                 </div>
                 <div>
                     <strong style="color: #173f35; font-size: 14px; display: block;">Gudang &amp; Pengepul</strong>
-                    <small style="color: #64748b; font-size: 12px; line-height: 1.4; display: block; margin-top: 2px;">Kelola stok siap angkut &amp; catat kas penjualan B2B (Laba: Rp {{ number_format($inventoryMetrics['total_gross_profit'], 0, ',', '.') }}).</small>
+                    <small style="color: #64748b; font-size: 12px; line-height: 1.4; display: block; margin-top: 2px;">Kelola stok siap angkut &amp; catat kas penjualan B2B (Laba setelah susut: Rp {{ number_format($inventoryMetrics['profit_after_shrinkage'], 0, ',', '.') }}).</small>
                 </div>
             </a>
 
             <!-- Modul 2: Warga -->
-            <a href="{{ route('admin.residents.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#93c5fd'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('admin.residents.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="users" size="18" />
@@ -265,9 +261,8 @@
                 </div>
             </a>
 
-            @can('admin-only')
-            <!-- Modul 3: Kategori & Harga -->
-            <a href="{{ route('admin.categories.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#fcd34d'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <!-- Modul 3: Manajemen Sampah -->
+            <a href="{{ route('admin.categories.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #fefce8; color: #ca8a04; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="tag" size="18" />
@@ -275,14 +270,13 @@
                     <span style="font-size: 11px; font-weight: 800; color: #ca8a04; background: #fef9c3; padding: 2px 7px; border-radius: 6px;">{{ $commoditiesSummary->count() }} Komoditas</span>
                 </div>
                 <div>
-                    <strong style="color: #173f35; font-size: 14px; display: block;">Katalog Harga Beli</strong>
-                    <small style="color: #64748b; font-size: 12px; line-height: 1.4; display: block; margin-top: 2px;">Kelola harga beli per kg/liter yang berlaku saat penimbangan.</small>
+                    <strong style="color: #173f35; font-size: 14px; display: block;">Manajemen Sampah</strong>
+                    <small style="color: #64748b; font-size: 12px; line-height: 1.4; display: block; margin-top: 2px;">Kelola komoditas dan harga beli per kg/liter yang berlaku saat penimbangan.</small>
                 </div>
             </a>
-            @endcan
 
             <!-- Modul 4: Laporan Kas -->
-            <a href="{{ route('admin.reports.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#6ee7b7'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('admin.reports.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #ecfdf5; color: #059669; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="trending-up" size="18" />
@@ -297,7 +291,7 @@
 
             @can('admin-only')
             <!-- Modul 5: Log Audit -->
-            <a href="{{ route('admin.audit-log.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" onmouseover="this.style.borderColor='#c4b5fd'; this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='#e3e9e3'; this.style.transform='translateY(0)'">
+            <a href="{{ route('admin.audit-log.index') }}" style="text-decoration: none; background: #ffffff; border: 1.5px solid #e3e9e3; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s ease; box-shadow: 0 4px 14px rgba(23,63,53,0.03);" data-hover-lift>
                 <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span style="width: 38px; height: 38px; border-radius: 10px; background: #f5f3ff; color: #7c3aed; display: flex; align-items: center; justify-content: center;">
                         <x-icon name="shield" size="18" />
@@ -393,9 +387,7 @@
                         <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #173f35;">Distribusi Komoditas Sampah</h3>
                         <small style="color: #64748b; font-size: 13px;">Volume terpilah per jenis &amp; nilai ekonomi</small>
                     </div>
-                    @can('admin-only')
-                    <a href="{{ route('admin.categories.index') }}" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Kelola Katalog →</a>
-                    @endcan
+                    <a href="{{ route('admin.categories.index') }}" style="font-size: 13px; color: #15803d; text-decoration: none; font-weight: 700;">Kelola Sampah →</a>
                 </div>
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
@@ -476,7 +468,7 @@
                                 <x-icon name="scale" size="16" />
                             </div>
                             <div style="min-width: 0;">
-                                <a href="javascript:void(0)" @click="viewReceipt('{{ $tx->id }}')" style="font-weight: 700; color: #173f35; text-decoration: none; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px;" title="Klik untuk lihat struk digital">
+                                <a href="#" @click.prevent="viewReceipt('{{ $tx->id }}')" style="font-weight: 700; color: #173f35; text-decoration: none; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px;" title="Klik untuk lihat struk digital">
                                     <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $tx->resident?->full_name }}</span>
                                     <x-icon name="file-text" size="13" class="text-emerald-600" />
                                 </a>
@@ -601,45 +593,45 @@
             <div x-show="isLoadingReceipt" style="text-align: center; padding: 20px; color: #64748b;">
                 Memuat data transaksi...
             </div>
-            <div x-show="!isLoadingReceipt && receiptData">
+            <div x-show="hasReceipt">
                 <div style="background: #f8faf8; border: 1px solid #e2e8f0; padding: 14px; border-radius: 10px; font-size: 0.88rem; line-height: 1.6;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Tanggal:</span>
-                        <strong x-text="receiptData?.date" style="color: #1e293b;"></strong>
+                        <strong x-text="receipt.date" style="color: #1e293b;"></strong>
                     </div>
-                    <div x-show="receiptData?.reversalOfId">
-                        <p><strong>Setoran asal</strong> <span x-text="receiptData?.reversalOfId"></span></p>
-                        <p><strong>Alasan koreksi</strong> <span x-text="receiptData?.notes"></span></p>
+                    <div x-show="isReversal">
+                        <p><strong>Setoran asal</strong> <span x-text="receipt.reversalOfId"></span></p>
+                        <p><strong>Alasan koreksi</strong> <span x-text="receipt.notes"></span></p>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Nasabah:</span>
-                        <strong x-text="receiptData?.residentName" style="color: #173f35;"></strong>
+                        <strong x-text="receipt.residentName" style="color: #173f35;"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Alamat:</span>
-                        <span x-text="receiptData?.householdCode" style="color: #334155;"></span>
+                        <span x-text="receipt.householdCode" style="color: #334155;"></span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                         <span style="color: #64748b;">Petugas:</span>
-                        <span x-text="receiptData?.officerName" style="color: #334155;"></span>
+                        <span x-text="officerName" style="color: #334155;"></span>
                     </div>
 
-                    <div x-show="receiptData?.items && receiptData?.items.length > 0" style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px;">
-                        <template x-for="(it, i) in receiptData?.items" :key="i">
+                    <div x-show="hasItems" style="border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px;">
+                        <template x-for="(it, i) in receiptItems" :key="i">
                             <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                                <span x-text="`${it.name} (${it.weight} ${it.unit})`" style="color: #475569;"></span>
-                                <strong x-text="'Rp ' + Number(it.subtotal).toLocaleString('id-ID')" style="color: #0f172a;"></strong>
+                                <span x-text="itemShortLabel(it)" style="color: #475569;"></span>
+                                <strong x-text="itemSubtotal(it)" style="color: #0f172a;"></strong>
                             </div>
                         </template>
                     </div>
 
                     <div style="border-top: 1.5px solid #cbd5e1; margin-top: 12px; padding-top: 10px; display: flex; justify-content: space-between; font-size: 1rem; color: #166534;">
-                        <strong x-text="receiptData?.reversalOfId ? 'Pengurangan Saldo:' : receiptData?.type === 'deposit' ? 'Total Setoran Masuk:' : 'Total Pencairan:'"></strong>
-                        <strong x-text="'Rp ' + Number(receiptData?.totalAmount).toLocaleString('id-ID')"></strong>
+                        <strong x-text="totalLabel"></strong>
+                        <strong x-text="totalText"></strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.9rem; color: #15803d;">
                         <span>Saldo Setelah Transaksi:</span>
-                        <strong x-text="receiptData?.newBalance == null ? 'Tidak tersedia untuk transaksi lama' : 'Rp ' + Number(receiptData.newBalance).toLocaleString('id-ID')"></strong>
+                        <strong x-text="newBalanceText"></strong>
                     </div>
                 </div>
             </div>
