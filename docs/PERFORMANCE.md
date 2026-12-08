@@ -49,6 +49,8 @@ Invalidasi dipasang eksplisit di seluruh titik mutasi yang memengaruhi konten pu
 
 Invalidasi yang tidak perlu (misal replay idempoten) tidak berbahaya — hanya memicu satu komputasi ulang — sedangkan invalidasi yang terlewat berarti data basi; karena itu pemanggilan tanpa syarat. Objek tenant sendiri sengaja **tidak** di-cache agar perubahan jadwal operasional langsung terlihat. Isolasi tenant: kunci memuat tenant id; uji `test_invalidation_is_scoped_per_tenant` membuktikan invalidasi tidak bocor antar tenant.
 
+**Kontrak serialisasi (pelajaran insiden deploy).** Payload cache harus berupa array/skalar polos — objek Eloquent tidak boleh masuk cache. Driver database menserialisasi nilai dengan `serialize()`, dan objek model berseri terbukti gagal di-unserialize di PHP-FPM produksi (objek `__PHP_Incomplete_Class`, HTTP 500 pada beranda) meskipun round-trip yang sama berhasil di CLI. Driver array pada pengujian tidak pernah menserialisasi, sehingga cacat semacam ini tidak pernah terlihat di test. Kontroler menyimpan `toArray()` dan menyusun ulang model dengan `WasteCategory::hydrate()` saat membaca — perilaku view identik karena instance hasil hydrate adalah model utuh (method seperti `sortingGuide()` tetap bekerja). Uji `test_cached_payloads_survive_database_driver_serialization` mengunci kontrak ini.
+
 ### 2.3 AdminDashboardController — konsolidasi agregat
 
 * Statistik profil (jumlah nasabah, total saldo, PIN aktif, registrasi pending, petugas aktif): 4 query menjadi **1 query** agregat kondisional satu scan.
