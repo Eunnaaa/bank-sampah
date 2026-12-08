@@ -10,20 +10,11 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-APP_URL="$(sed -nE 's/^APP_URL=//p' .env | tail -1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
-
+# Nginx VPS hanya listen port 80 — TLS berakhir di reverse proxy depan NAT — sehingga
+# satu-satunya probe yang berarti dari dalam VPS adalah HTTP localhost. Verifikasi
+# rantai HTTPS publik dilakukan dari luar (misal curl https://domain/up).
 local_up_status() {
-  local app_url="${APP_URL%/}"
-
-  if [[ "${app_url}" =~ ^https://([^/:]+)(:([0-9]+))?$ ]]; then
-    local host="${BASH_REMATCH[1]}"
-    local port="${BASH_REMATCH[3]:-443}"
-    curl -skS -o /dev/null -w '%{http_code}' --max-time 15 \
-      --resolve "${host}:${port}:127.0.0.1" \
-      "https://${host}:${port}/up" || true
-  else
-    curl -sS -o /dev/null -w '%{http_code}' --max-time 15 http://127.0.0.1/up || true
-  fi
+  curl -sS -o /dev/null -w '%{http_code}' --max-time 15 http://127.0.0.1/up || true
 }
 
 echo "==> [1/7] Masuk mode maintenance..."
