@@ -38,7 +38,7 @@ echo "==> [2/7] Menarik pembaruan kode dari Git..."
 git pull --ff-only
 
 echo "==> [3/7] Memasang dependensi Composer produksi..."
-COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction
+COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction
 
 echo "==> [4/7] Membersihkan cache lama & menjalankan migrasi..."
 php artisan optimize:clear --no-interaction

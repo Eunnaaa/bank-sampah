@@ -124,18 +124,22 @@ if [[ -z "${PHP_VER}" ]]; then
 fi
 echo "Menggunakan PHP ${PHP_VER}"
 
-apt-get install -y \
-  "php${PHP_VER}-fpm" \
-  "php${PHP_VER}-cli" \
-  "php${PHP_VER}-pgsql" \
-  "php${PHP_VER}-mbstring" \
-  "php${PHP_VER}-xml" \
-  "php${PHP_VER}-curl" \
-  "php${PHP_VER}-zip" \
-  "php${PHP_VER}-bcmath" \
-  "php${PHP_VER}-intl" \
-  "php${PHP_VER}-gd" \
-  "php${PHP_VER}-opcache"
+PHP_PACKAGES=(
+  "php${PHP_VER}-fpm"
+  "php${PHP_VER}-cli"
+  "php${PHP_VER}-pgsql"
+  "php${PHP_VER}-mbstring"
+  "php${PHP_VER}-xml"
+  "php${PHP_VER}-curl"
+  "php${PHP_VER}-zip"
+  "php${PHP_VER}-bcmath"
+  "php${PHP_VER}-intl"
+  "php${PHP_VER}-gd"
+)
+if apt-cache show "php${PHP_VER}-opcache" >/dev/null 2>&1; then
+  PHP_PACKAGES+=("php${PHP_VER}-opcache")
+fi
+apt-get install -y "${PHP_PACKAGES[@]}"
 
 echo "==> [3/8] Memasang Composer 2..."
 if ! command -v composer >/dev/null 2>&1; then
@@ -160,6 +164,10 @@ effective_cache_size = 192MB
 work_mem = 2MB
 maintenance_work_mem = 32MB
 max_connections = 25
+random_page_cost = 1.1
+wal_buffers = 2MB
+checkpoint_completion_target = 0.9
+temp_file_limit = 256MB
 EOF
   fi
 done
@@ -211,7 +219,7 @@ fi
 chown root:www-data .env
 chmod 640 .env
 
-COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction
+COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction
 php artisan key:ensure --no-interaction
 php artisan migrate --force --no-interaction
 php artisan storage:link --no-interaction || true
@@ -225,6 +233,24 @@ POOL_DIR="/etc/php/${PHP_VER}/fpm/pool.d"
 if [[ -f "${POOL_DIR}/www.conf" && ! -f "${POOL_DIR}/www.conf.disabled-by-bank-sampah" ]]; then
   mv "${POOL_DIR}/www.conf" "${POOL_DIR}/www.conf.disabled-by-bank-sampah"
 fi
+cat > "/etc/php/${PHP_VER}/fpm/conf.d/99-bank-sampah-perf.ini" <<'EOF'
+expose_php = Off
+memory_limit = 128M
+upload_max_filesize = 8M
+post_max_size = 10M
+realpath_cache_size = 4096K
+realpath_cache_ttl = 600
+opcache.enable = 1
+opcache.memory_consumption = 64
+opcache.interned_strings_buffer = 8
+opcache.max_accelerated_files = 8000
+opcache.validate_timestamps = 1
+opcache.revalidate_freq = 60
+opcache.enable_file_override = 1
+opcache.jit = disable
+opcache.jit_buffer_size = 0
+EOF
+
 cat > "${POOL_DIR}/zz-bank-sampah.conf" <<EOF
 [bank-sampah]
 user = www-data
@@ -235,7 +261,7 @@ listen.group = www-data
 listen.mode = 0660
 pm = ondemand
 pm.max_children = 4
-pm.process_idle_timeout = 10s
+pm.process_idle_timeout = 120s
 pm.max_requests = 500
 request_terminate_timeout = 60s
 catch_workers_output = yes
@@ -264,8 +290,19 @@ if [[ "${ENABLE_QUEUE_WORKER}" == "1" ]]; then
   supervisorctl start bank-sampah-worker:* || supervisorctl restart bank-sampah-worker:*
 else
   rm -f /etc/supervisor/conf.d/bank-sampah-worker.conf
-  echo "Supervisor worker tidak dijalankan (ENABLE_QUEUE_WORKER=0) untuk menghemat RAM."
+  systemctl disable --now supervisor >/dev/null 2>&1 || true
+  echo "Supervisor worker dimatikan (ENABLE_QUEUE_WORKER=0) untuk menghemat RAM."
 fi
+
+# Hemat RAM: nonaktifkan postfix (MAIL_MAILER=log) dan batasi journald ke 16M
+systemctl disable --now postfix postfix@- >/dev/null 2>&1 || true
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/99-low-ram.conf <<'EOF'
+[Journal]
+SystemMaxUse=16M
+RuntimeMaxUse=8M
+EOF
+systemctl restart systemd-journald >/dev/null 2>&1 || true
 
 cat > /etc/cron.d/bank-sampah-scheduler <<EOF
 * * * * * www-data /usr/bin/php ${APP_DIR}/artisan schedule:run >> /dev/null 2>&1
