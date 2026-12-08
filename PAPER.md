@@ -13,7 +13,7 @@ Pengelolaan sampah padat anorganik pada tingkat rukun tetangga (RT) dan rukun wa
 
 Sistem dibangun menggunakan kerangka kerja [Laravel 13 / PHP 8.5](composer.json) dengan basis data relasional [PostgreSQL 18](config/database.php). Untuk memastikan integritas data finansial masyarakat, Si-BankSampah menerapkan tiga pilar teknis: (1) *Pessimistic locking* dan aritmatika bilangan bulat *fixed-point* guna mengeliminasi galat pembulatan fraksional dan kondisi balapan (*race condition*); (2) Mekanisme proteksi *replay attack* berbasis idempotensi permintaan (*UUID request ID* & *SHA-256 request hash*); dan (3) Prosedur pencairan kas menggunakan otorisasi ganda (*dual-authorization*) dengan kode sandi acak sekali pakai (*time-based one-time authorization code*) yang terenkripsi. 
 
-Pengujian sistem dilakukan melalui metodologi *automated test-driven* yang mencakup 412 kasus uji (*feature & security unit tests*, 2.234 *assertions*) dengan tingkat kelulusan 100%, serta pengujian integrasi HTTP langsung (*end-to-end*) pada 31 titik layanan. Hasil implementasi menunjukkan bahwa sistem mampu memproses penimbangan sampah secara *real-time*, menghasilkan nota digital dengan *snapshot* harga statis yang kebal terhadap perubahan tarif masa depan, serta memberikan portal pemantauan mandiri bagi warga yang dilengkapi estimasi kontribusi reduksi emisi karbon ($CO_2$ *offset*).
+Pengujian sistem dilakukan melalui metodologi *automated test-driven* yang mencakup 484 kasus uji (*feature & security unit tests*, 2.593 *assertions*) dengan tingkat kelulusan 100%, serta pengujian integrasi HTTP langsung (*end-to-end*) pada 31 titik layanan. Hasil implementasi menunjukkan bahwa sistem mampu memproses penimbangan sampah secara *real-time*, menghasilkan nota digital dengan *snapshot* harga statis yang kebal terhadap perubahan tarif masa depan, serta memberikan portal pemantauan mandiri bagi warga yang dilengkapi estimasi kontribusi reduksi emisi karbon ($CO_2$ *offset*).
 
 **Kata Kunci:** *Bank Sampah, Multi-Tenancy, Idempotensi Transaksi, Pessimistic Locking, PostgreSQL, Laravel, Ekonomi Sirkular, Keamanan Finansial.*
 
@@ -23,7 +23,7 @@ Pengujian sistem dilakukan melalui metodologi *automated test-driven* yang menca
 
 *Solid inorganic waste management at the neighborhood association (RT/RW) level frequently encounters operational failure due to manual physical ledger recording, which is susceptible to human calculation error, weighing fraud, lack of price fluctuation transparency, and prolonged resident balance reconciliation. This project aims to design and implement **Si-BankSampah**, an advanced web-based waste bank management information system integrating multi-tenant architecture, financial concurrency control, and real-time community transparency.*
 
-*The system is engineered using Laravel 13 on PHP 8.5 backed by PostgreSQL 18. To guarantee financial data integrity, Si-BankSampah incorporates three core technical paradigms: (1) Database pessimistic row-level locking paired with fixed-point integer arithmetic to eradicate fractional rounding errors and race conditions; (2) Replay-attack prevention leveraging request idempotency tokens (UUID and SHA-256 request payload hashing); and (3) Dual-authorization cash disbursement enforced through time-limited one-time authorization codes. Systematic verification utilizing an automated test suite comprising 412 unit/feature tests (2,234 assertions) achieved a 100% pass rate, coupled with comprehensive live HTTP end-to-end integration audits across 31 endpoints. The evaluation verifies that the system accelerates weigh-in recording, guarantees immutable historical transaction receipts against dynamic market fluctuations, and empowers residents with transparent digital QR cards and real-time environmental carbon offset metrics.*
+*The system is engineered using Laravel 13 on PHP 8.5 backed by PostgreSQL 18. To guarantee financial data integrity, Si-BankSampah incorporates three core technical paradigms: (1) Database pessimistic row-level locking paired with fixed-point integer arithmetic to eradicate fractional rounding errors and race conditions; (2) Replay-attack prevention leveraging request idempotency tokens (UUID and SHA-256 request payload hashing); and (3) Dual-authorization cash disbursement enforced through time-limited one-time authorization codes. Systematic verification utilizing an automated test suite comprising 484 unit/feature tests (2,593 assertions) achieved a 100% pass rate, coupled with comprehensive live HTTP end-to-end integration audits across 31 endpoints. The evaluation verifies that the system accelerates weigh-in recording, guarantees immutable historical transaction receipts against dynamic market fluctuations, and empowers residents with transparent digital QR cards and real-time environmental carbon offset metrics.*
 
 **Keywords:** *Waste Bank, Multi-Tenancy, Transaction Idempotency, Pessimistic Locking, PostgreSQL, Laravel, Circular Economy, Financial Integrity.*
 
@@ -374,6 +374,13 @@ sequenceDiagram
 
 ---
 
+#### 4. Pembaruan Fitur Desember 2026
+*   **Jadwal & Petugas Penimbangan**: pengurus menunjuk petugas bertugas di setiap jadwal; warga memilih jadwal saat mengajukan setoran, dan petugas menyaring antrean ke jadwalnya.
+*   **Pencairan Transfer Bank**: rekening warga diverifikasi petugas secara langsung (petugas pendaftar akun tidak boleh memverifikasi), pengurus mengunggah bukti transfer, dan bukti dikirim otomatis ke WhatsApp warga lewat antrean.
+*   **Manajemen Sampah**: katalog komoditas dengan panduan pemilahan, ambang siap angkut per satuan, dan pembaruan harga oleh petugas yang tercatat di log audit.
+*   **Pembukuan Gudang**: nilai persediaan dihitung dari modal FIFO sisa lot, dan laba ditampilkan setelah dikurangi susut opname.
+*   **Keamanan Antarmuka**: seluruh halaman memakai Alpine.js versi CSP dengan nonce per permintaan, tanpa `unsafe-inline` atau `unsafe-eval` pada `script-src`.
+
 ## BAB V: PENGUJIAN SISTEM, EVALUASI, DAN VALIDASI
 
 ### 5.1 Metodologi Pengujian
@@ -386,12 +393,12 @@ Validasi keandalan perangkat lunak dilakukan dengan menerapkan piramida pengujia
 ---
 
 ### 5.2 Hasil Pengujian Otomatis (*PHPUnit Test Suite*)
-Pengujian otomatis mencakup **412 test cases** dengan **2.234 assertions independen**. Seluruh pengujian diselesaikan dalam waktu 17 detik dengan status kelulusan sempurna (100% *PASSED*).
+Pengujian otomatis mencakup **484 test cases** dengan **2.593 assertions independen**. Seluruh pengujian diselesaikan dalam waktu 17 detik dengan status kelulusan sempurna (100% *PASSED*).
 
 ```text
 Runtime:       PHP 8.5.9
 Configuration: phpunit.xml
-Execution:     412 tests, 2234 assertions
+Execution:     484 tests, 2593 assertions
 Duration:      17.0 seconds
 Status:        OK (ALL PASSED)
 ```
@@ -399,7 +406,7 @@ Status:        OK (ALL PASSED)
 #### Rincian Distribusi Modul Uji
 
 ```mermaid
-pie title Distribusi 412 Automated Test Cases
+pie title Distribusi 484 Automated Test Cases
     "Operasional Bank Sampah & Laporan" : 89
     "Keamanan, Audit & Isolasi Tenant" : 87
     "Portal & Data Warga" : 86

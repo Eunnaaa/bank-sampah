@@ -25,11 +25,13 @@ Jika pengurus lupa kata sandi atau tidak bisa masuk, operator menjalankan `php a
 
 ## Operasional bank sampah
 
+- **Manajemen Sampah**: menu ini berisi katalog komoditas dan harga beli. Petugas dan pengurus dapat memperbarui harga beli; setiap perubahan tercatat di log audit. Hanya pengurus yang dapat menambah, mengubah, menonaktifkan, atau menghapus komoditas. Pengurus juga dapat mengisi kondisi sampah yang diterima dan cara menyiapkannya. Warga melihat panduan ini saat memilih komoditas di Ajukan Setoran, dan halaman Syarat & Ketentuan menampilkannya untuk RT publik. Ambang siap angkut diisi dalam satuan komoditas, misalnya 30 kg kardus atau 20 liter jelantah. Gudang menandai Siap Angkut saat stok mencapai ambang itu. Komoditas yang pernah dipakai dalam setoran, penjualan, opname, atau pengajuan setoran warga hanya dinonaktifkan, tidak dihapus.
 - **Stok opname**: di menu Gudang & Pengepul, pengurus mencatat berat hasil timbang ulang. Susut dihapus dari stok paling lama beserta nilai modalnya. Kelebihan stok masuk tanpa modal.
 - **Buku Kas RT**: kas fisik dihitung dari penjualan ke pengepul dan pemasukan manual, dikurangi pencairan yang disalurkan dan biaya operasional. Halaman ini juga menunjukkan titipan warga dan dana bebas RT.
 - **Tabungan Hari Raya** hanya dapat dicairkan pada periode yang dibuka pengurus di menu Pencairan. Warga bertabungan **Sedekah** dapat menyedekahkan saldonya ke kas RT dengan PIN.
 - **Perangkat pos**: centang "Perangkat bersama" saat masuk agar sesi warga keluar otomatis setelah 3 menit tidak aktif. Struk setoran dan bukti pencairan dapat dicetak dari panel.
 - **RT baru**: jalankan `php artisan bank-sampah:add-tenant` untuk membuat bank sampah RT lain beserta pengurus pertamanya.
+- **Jadwal dan petugas penimbangan**: saat menambah jadwal di menu Jadwal, pengurus dapat memilih petugas bertugas. Di halaman Ajukan Setoran, warga memilih jadwal (lengkap dengan nama petugasnya) atau datang di jam layanan pos. Di halaman Timbang, petugas dapat menyaring antrean ke "Jadwal saya". Petugas yang dinonaktifkan dilepas dari jadwal yang belum berjalan.
 
 ## Otorisasi pencairan
 
@@ -39,7 +41,17 @@ Untuk RT yang belum memiliki petugas, operator dengan akses terminal dapat menja
 
 Warga mengisi nominal dan PIN di menu Pencairan untuk mengajukan uang tunai. Pengurus memeriksa saldo dan kas tersedia, lalu menyetujui pengajuan untuk menahan saldo. Warga mengambil uang di Pos RT saat jam layanan. Di pos, warga membuat kode ambil dengan PIN dan kunci pencairan, lalu menunjukkan kode dan identitas kepada pengurus. Pengurus mencatat penyerahan uang untuk menerbitkan bukti. Pengurus memilih alasan jika menolak atau membatalkan pengajuan. Pembatalan dana yang sudah ditahan mengembalikan saldo warga.
 
-Jalankan `php artisan schedule:run` setiap menit melalui penjadwal server agar kode ambil kedaluwarsa dibersihkan. Pencairan transfer dan dompet digital yang sudah ditahan sebelum peralihan dapat diselesaikan atau dibatalkan dari panel pengurus.
+Jalankan `php artisan schedule:run` setiap menit melalui penjadwal server agar kode ambil kedaluwarsa dibersihkan. Pencairan transfer dan dompet digital yang sudah ditahan sebelum peralihan dapat diselesaikan atau dibatalkan dari panel pengurus. Penyelesaiannya juga memerlukan bukti transfer.
+
+## Pencairan transfer bank
+
+Warga mengisi rekening atas namanya (bank, nomor rekening, nama pemilik) dengan PIN di menu Pencairan. Rekening baru bisa dipakai setelah petugas memverifikasinya di menu Warga, saat warga hadir membawa kartu identitas dan buku tabungan atau aplikasi bank. Pengurus tidak dapat memverifikasi rekening. Jadi orang yang hanya mengetahui PIN warga tidak bisa mengalihkan dana ke rekening lain. Setiap penggantian rekening harus diverifikasi ulang. Jika RT belum memiliki petugas, pencairan hanya tersedia tunai.
+
+Setelah rekening terverifikasi, warga dapat memilih metode transfer saat mengajukan pencairan. Pengurus menyetujui pengajuan untuk menahan saldo, mentransfer dana di luar aplikasi, lalu mengunggah bukti transfer (JPG, PNG, atau PDF, maksimal 2 MB) beserta nomor referensi. Bukti wajib diunggah sebelum pencairan ditandai selesai. Bukti disimpan di `storage/app/private/bukti-transfer` dan hanya bisa dibuka oleh pengurus RT tersebut dan warga pemilik transaksi. Nomor rekening disimpan terenkripsi. Setelah pencairan selesai, nomor rekening hanya tampil tersamar (4 digit terakhir).
+
+Saat pengurus menandai pencairan transfer sudah ditransfer, bukti transfer dan rinciannya otomatis dikirim ke WhatsApp warga lewat [Fonnte](https://fonnte.com). Isi `FONNTE_TOKEN` di `.env` dengan token perangkat Fonnte. Pengiriman file memerlukan paket Fonnte yang mendukung parameter `file`. Pengiriman berjalan di antrean, jadi jalankan `php artisan queue:work` terus-menerus, misalnya lewat Supervisor di server. Riwayat pencairan menampilkan status pengiriman, dan pengurus dapat menekan **Kirim Ulang ke WhatsApp** jika gagal. Pengiriman tidak diulang otomatis supaya warga tidak menerima pesan ganda. Jika `FONNTE_TOKEN` kosong, tidak ada pesan yang dikirim.
+
+Di Aturan Pencairan, pengurus dapat mengisi nominal minimum per pencairan dan nominal minimum khusus transfer. Pengecualian untuk mencairkan seluruh sisa saldo tidak berlaku pada minimum transfer, karena sisa kecil tetap bisa dicairkan tunai. Transfer mengurangi kas RT yang sama dengan pencairan tunai. Biaya transfer bank dicatat sebagai biaya di Buku Kas.
 
 ## Cadangan data
 
@@ -49,4 +61,13 @@ Basis data menyimpan saldo dan riwayat keuangan warga, jadi cadangkan setiap har
 2. Salin berkas cadangan ke penyimpanan di luar server aplikasi. Simpan cadangan harian selama 14 hari dan satu cadangan per bulan selama setahun.
 3. Simpan `APP_KEY` di tempat aman yang terpisah dari berkas cadangan. Tanpa kunci yang sama, tujuan pencairan yang terenkripsi tidak bisa dibaca setelah data dipulihkan.
 4. Uji pemulihan sebulan sekali ke basis data terpisah: `createdb bank_sampah_uji_pulih`, lalu `pg_restore --no-owner --dbname=bank_sampah_uji_pulih /srv/cadangan/bank_sampah-2026-11-27.dump`. Periksa bahwa saldo warga dan laporan bulan terakhir sesuai.
-5. Berkas cadangan berisi data pribadi warga. Batasi aksesnya hanya untuk pengurus yang bertanggung jawab atas server.
+5. Cadangkan juga folder `storage/app/private/bukti-transfer` bersama basis data, karena bukti transfer tidak tersimpan di basis data.
+6. Berkas cadangan berisi data pribadi warga. Batasi aksesnya hanya untuk pengurus yang bertanggung jawab atas server.
+
+## Proses latar belakang
+
+Dua proses harus berjalan terus selain server web:
+
+- **Antrean**, untuk mengirim bukti transfer ke WhatsApp. Lokal: `composer queue`. Server: jalankan `php artisan queue:work --tries=1` lewat Supervisor atau systemd agar hidup kembali saat mati, dan jalankan `php artisan queue:restart` setiap kali kode diperbarui.
+- **Penjadwal**, untuk membersihkan kode ambil kedaluwarsa dan menandai jadwal yang sudah lewat. Lokal: `composer scheduler`. Server: tambahkan cron `* * * * * cd /path/ke/aplikasi && php artisan schedule:run >> /dev/null 2>&1`.
+

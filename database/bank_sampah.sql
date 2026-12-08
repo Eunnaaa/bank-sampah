@@ -5,14 +5,15 @@
 -- PostgreSQL database dump
 --
 
-\restrict 4OtOhc0ouVqCVfS9F1XFqa3fyw4WvIfb7ROMKudAmszD52dIbsedHxcEsb1dTzU
+\restrict gbPFgHghhPADUnOiXqp19wuQJeZvob7lA5m7tlPAJuEJeSQIZq7NGGZMyRvv8sK
 
--- Dumped from database version 14.20 (Homebrew)
--- Dumped by pg_dump version 14.20 (Homebrew)
+-- Dumped from database version 18.4
+-- Dumped by pg_dump version 18.4
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -99,7 +100,8 @@ CREATE TABLE public.collection_schedules (
     notes character varying(255),
     created_at timestamp(0) without time zone,
     updated_at timestamp(0) without time zone,
-    status character varying(20) DEFAULT 'scheduled'::character varying NOT NULL
+    status character varying(20) DEFAULT 'scheduled'::character varying NOT NULL,
+    officer_id uuid
 );
 
 
@@ -119,7 +121,8 @@ CREATE TABLE public.deposit_requests (
     reviewed_at timestamp(0) without time zone,
     rejection_reason character varying(255),
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    collection_schedule_id uuid
 );
 
 
@@ -330,6 +333,13 @@ CREATE TABLE public.profiles (
     withdrawal_approval_expires_at timestamp(0) without time zone,
     withdrawal_key_hash character varying(255),
     withdrawal_key_issued_at timestamp(0) without time zone,
+    payout_bank character varying(50),
+    payout_account_number text,
+    payout_account_holder text,
+    payout_account_submitted_at timestamp(0) without time zone,
+    payout_account_verified_at timestamp(0) without time zone,
+    payout_account_verified_by uuid,
+    registered_by uuid,
     CONSTRAINT profiles_role_check CHECK (((role)::text = ANY ((ARRAY['admin'::character varying, 'officer'::character varying, 'resident'::character varying])::text[])))
 );
 
@@ -391,7 +401,8 @@ CREATE TABLE public.tenants (
     withdrawal_daily_limit bigint,
     eid_withdrawal_opens_on date,
     eid_withdrawal_closes_on date,
-    collection_weekday smallint
+    collection_weekday smallint,
+    withdrawal_transfer_min_amount bigint
 );
 
 
@@ -439,6 +450,10 @@ CREATE TABLE public.transactions (
     payout_cancelled_at timestamp(0) without time zone,
     payout_cancellation_reason character varying(255),
     payout_approved_at timestamp(0) without time zone,
+    payout_proof_path character varying(255),
+    payout_reference character varying(100),
+    payout_whatsapp_sent_at timestamp(0) without time zone,
+    payout_whatsapp_error character varying(255),
     CONSTRAINT transactions_type_check CHECK (((type)::text = ANY ((ARRAY['deposit'::character varying, 'withdrawal'::character varying])::text[])))
 );
 
@@ -456,6 +471,9 @@ CREATE TABLE public.waste_categories (
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp(0) without time zone,
     updated_at timestamp(0) without time zone,
+    acceptance_criteria character varying(255),
+    preparation_guide character varying(255),
+    ready_threshold numeric(10,2),
     CONSTRAINT waste_categories_unit_check CHECK (((unit)::text = ANY ((ARRAY['kg'::character varying, 'liter'::character varying, 'unit'::character varying])::text[])))
 );
 
@@ -517,9 +535,9 @@ COPY public.cash_entries (id, tenant_id, recorded_by, direction, category, amoun
 -- Data for Name: collection_schedules; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.collection_schedules (id, tenant_id, created_by, title, collection_date, start_time, end_time, location, notes, created_at, updated_at, status) FROM stdin;
-01a23b7a-95bd-72a9-9a0e-43b13b676e29	247e0ef2-0365-435d-9487-6cadcd565927	\N	Penimbangan rutin	2026-12-05	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-03 10:36:59	2026-12-03 10:36:59	scheduled
-01a23b7a-95bf-7107-a7c6-e7c5a321b20b	247e0ef2-0365-435d-9487-6cadcd565927	\N	Penimbangan rutin	2026-12-12	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-03 10:36:59	2026-12-03 10:36:59	scheduled
+COPY public.collection_schedules (id, tenant_id, created_by, title, collection_date, start_time, end_time, location, notes, created_at, updated_at, status, officer_id) FROM stdin;
+01a25436-a5a8-709a-b93b-ef58a60fe0c7	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	\N	Penimbangan rutin	2026-12-12	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-08 05:53:17	2026-12-08 05:53:17	scheduled	\N
+01a25436-a5aa-71a7-ac84-f12b32b7a4f1	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	\N	Penimbangan rutin	2026-12-19	08:00:00	11:00:00	Pos RT 05	Bawa sampah dalam keadaan kering dan terpilah.	2026-12-08 05:53:17	2026-12-08 05:53:17	scheduled	\N
 \.
 
 
@@ -527,7 +545,7 @@ COPY public.collection_schedules (id, tenant_id, created_by, title, collection_d
 -- Data for Name: deposit_requests; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.deposit_requests (id, tenant_id, resident_id, items, notes, status, transaction_id, reviewed_by, reviewed_at, rejection_reason, created_at, updated_at) FROM stdin;
+COPY public.deposit_requests (id, tenant_id, resident_id, items, notes, status, transaction_id, reviewed_by, reviewed_at, rejection_reason, created_at, updated_at, collection_schedule_id) FROM stdin;
 \.
 
 
@@ -595,6 +613,12 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 33	2026_12_03_103040_add_status_to_collection_schedules_table	1
 34	2026_12_04_194244_add_inventory_allocations_to_stock_outflows	1
 35	2026_12_04_195343_add_payout_approved_at_to_transactions_table	1
+36	2026_12_08_040548_add_officer_id_to_collection_schedules_table	1
+37	2026_12_08_040550_add_collection_schedule_id_to_deposit_requests_table	1
+38	2026_12_08_041202_add_bank_transfer_payouts	1
+39	2026_12_08_042723_add_sorting_guide_and_ready_threshold_to_waste_categories_table	1
+40	2026_12_08_051718_add_whatsapp_delivery_to_transactions_table	1
+41	2026_12_08_054906_add_registered_by_to_profiles_table	1
 \.
 
 
@@ -626,10 +650,10 @@ COPY public.offtaker_sales (id, tenant_id, officer_id, buyer_name, sale_date, to
 -- Data for Name: profiles; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.profiles (id, tenant_id, full_name, phone_number, rt, rw, house_number, role, balance, password_hash, pin_hash, remember_token, created_at, updated_at, activation_token_hash, activation_expires_at, session_version, savings_type, deactivated_at, registration_requested_at, anonymized_at, withdrawal_approval, withdrawal_approval_expires_at, withdrawal_key_hash, withdrawal_key_issued_at) FROM stdin;
-20000000-0000-4000-8000-000000000010	247e0ef2-0365-435d-9487-6cadcd565927	Gary Hardyansyah	081234567890	05	08	Blok B · No. 10	admin	0	$2y$12$W01lID3jDIBrIiDjRLhbT.Aj0LR9oK9Af9r9DaGlasjwpYPYuIVWy	\N	\N	2026-12-03 10:36:58	2026-12-03 10:36:58	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
-20000000-0000-4000-8000-000000000020	247e0ef2-0365-435d-9487-6cadcd565927	Pak RT Slamet	081298765432	05	08	Blok A · No. 01	officer	0	$2y$12$/z3meqVq8yGdqjkJfWYlzej/b6fUjCZVXWZtfMYB6ZSJKKE5Sn0ji	\N	\N	2026-12-03 10:36:58	2026-12-03 10:36:58	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
-20000000-0000-4000-8000-000000000030	247e0ef2-0365-435d-9487-6cadcd565927	Keluarga Budi Santoso	081999888777	05	08	Blok C No. 05	resident	0	\N	$2y$12$Y9EuMuFOjdAdXl07uSJ2K.eh3ZknaDRad5vYoD/Ai0YXvMqX5Jzry	\N	2026-12-03 10:36:59	2026-12-03 10:36:59	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N
+COPY public.profiles (id, tenant_id, full_name, phone_number, rt, rw, house_number, role, balance, password_hash, pin_hash, remember_token, created_at, updated_at, activation_token_hash, activation_expires_at, session_version, savings_type, deactivated_at, registration_requested_at, anonymized_at, withdrawal_approval, withdrawal_approval_expires_at, withdrawal_key_hash, withdrawal_key_issued_at, payout_bank, payout_account_number, payout_account_holder, payout_account_submitted_at, payout_account_verified_at, payout_account_verified_by, registered_by) FROM stdin;
+20000000-0000-4000-8000-000000000010	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	Gary Hardyansyah	081234567890	05	08	Blok B · No. 10	admin	0	$2y$12$Qd3athaKB5FU1YDVHrreE.yd.Hs20PjlTJPPi7ayBfCQby7edtiuG	\N	\N	2026-12-08 05:53:16	2026-12-08 05:53:16	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N
+20000000-0000-4000-8000-000000000020	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	Pak RT Slamet	081298765432	05	08	Blok A · No. 01	officer	0	$2y$12$ZXgzARZhQ.6ST1cXIcLaRuF22.hD.5MbrEOHulOKijUIJRdIMWZ5O	\N	\N	2026-12-08 05:53:16	2026-12-08 05:53:16	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N
+20000000-0000-4000-8000-000000000030	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	Keluarga Budi Santoso	081999888777	05	08	Blok C No. 05	resident	0	\N	$2y$12$femE.E/gNs8gNGzfLi36h.S.VNYXSurbTklllo90bFs01ianh0g8u	\N	2026-12-08 05:53:17	2026-12-08 05:53:17	\N	\N	\N	regular	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N
 \.
 
 
@@ -653,8 +677,8 @@ COPY public.stock_adjustments (id, tenant_id, category_id, officer_id, system_we
 -- Data for Name: tenants; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.tenants (id, code, name, rt, rw, subdistrict, district, city, status, created_at, updated_at, collection_schedule, next_collection_date, collection_note, withdrawal_min_amount, withdrawal_daily_limit, eid_withdrawal_opens_on, eid_withdrawal_closes_on, collection_weekday) FROM stdin;
-247e0ef2-0365-435d-9487-6cadcd565927	bs-rt05-rw08	Bank Sampah Warga RT 05 / RW 08	05	08	\N	\N	Jakarta	active	2026-12-03 10:36:58	2026-12-03 10:36:58	\N	\N	\N	\N	\N	\N	\N	\N
+COPY public.tenants (id, code, name, rt, rw, subdistrict, district, city, status, created_at, updated_at, collection_schedule, next_collection_date, collection_note, withdrawal_min_amount, withdrawal_daily_limit, eid_withdrawal_opens_on, eid_withdrawal_closes_on, collection_weekday, withdrawal_transfer_min_amount) FROM stdin;
+34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	bs-rt05-rw08	Bank Sampah Warga RT 05 / RW 08	05	08	\N	\N	Jakarta	active	2026-12-08 05:53:16	2026-12-08 05:53:16	\N	\N	\N	\N	\N	\N	\N	\N	\N
 \.
 
 
@@ -670,7 +694,7 @@ COPY public.transaction_items (id, transaction_id, category_id, weight, price_pe
 -- Data for Name: transactions; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.transactions (id, resident_id, officer_id, type, total_amount, notes, created_at, updated_at, request_id, request_hash, balance_after, receipt_snapshot, resident_approved_at, payout_status, payout_channel, payout_destination, payout_paid_at, reversal_of_id, payout_resolved_by, payout_cancelled_at, payout_cancellation_reason, payout_approved_at) FROM stdin;
+COPY public.transactions (id, resident_id, officer_id, type, total_amount, notes, created_at, updated_at, request_id, request_hash, balance_after, receipt_snapshot, resident_approved_at, payout_status, payout_channel, payout_destination, payout_paid_at, reversal_of_id, payout_resolved_by, payout_cancelled_at, payout_cancellation_reason, payout_approved_at, payout_proof_path, payout_reference, payout_whatsapp_sent_at, payout_whatsapp_error) FROM stdin;
 \.
 
 
@@ -678,11 +702,11 @@ COPY public.transactions (id, resident_id, officer_id, type, total_amount, notes
 -- Data for Name: waste_categories; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.waste_categories (id, tenant_id, name, unit, price_per_unit, is_active, created_at, updated_at) FROM stdin;
-5fff430d-f85b-4700-bd52-7175e73c0abd	247e0ef2-0365-435d-9487-6cadcd565927	Plastik PET (Botol/Gelas Bening)	kg	3500	t	2026-12-03 10:36:59	2026-12-03 10:36:59
-52b87c65-6561-436f-84ed-9e466794803a	247e0ef2-0365-435d-9487-6cadcd565927	Kardus & Kertas Campur	kg	2200	t	2026-12-03 10:36:59	2026-12-03 10:36:59
-41988cbb-44df-40cb-8bb3-e1301c7ea34a	247e0ef2-0365-435d-9487-6cadcd565927	Besi & Logam Daur Ulang	kg	4500	t	2026-12-03 10:36:59	2026-12-03 10:36:59
-35f2d22c-2b65-46d2-8f93-f43fcde969de	247e0ef2-0365-435d-9487-6cadcd565927	Minyak Jelantah Rumah Tangga	liter	6000	t	2026-12-03 10:36:59	2026-12-03 10:36:59
+COPY public.waste_categories (id, tenant_id, name, unit, price_per_unit, is_active, created_at, updated_at, acceptance_criteria, preparation_guide, ready_threshold) FROM stdin;
+408092a4-66b6-4f6f-bade-d40fa779088c	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	Plastik PET (Botol/Gelas Bening)	kg	3500	t	2026-12-08 05:53:17	2026-12-08 05:53:17	Bersih dari sisa cairan manis atau minyak	Bilas, lalu kempeskan bila memungkinkan	50.00
+1beac5a4-2205-49ab-9025-60deafadcd27	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	Kardus & Kertas Campur	kg	2200	t	2026-12-08 05:53:17	2026-12-08 05:53:17	Kering, tidak terkena air, minyak, atau lumpur	Lipat rata dan ikat	30.00
+1800b624-575e-40c8-ae57-7bad244bc73d	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	Besi & Logam Daur Ulang	kg	4500	t	2026-12-08 05:53:17	2026-12-08 05:53:17	\N	\N	50.00
+5bb7668e-4e42-49f9-ad9f-c5ce89dac5b5	34ae6204-9baa-4dc8-ab7f-f77ce69f8c8a	Minyak Jelantah Rumah Tangga	liter	6000	t	2026-12-08 05:53:17	2026-12-08 05:53:17	Bebas endapan makanan berat	Simpan dalam wadah tertutup rapat	20.00
 \.
 
 
@@ -704,7 +728,7 @@ SELECT pg_catalog.setval('public.jobs_id_seq', 1, false);
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 35, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 41, true);
 
 
 --
@@ -1198,11 +1222,27 @@ ALTER TABLE ONLY public.collection_schedules
 
 
 --
+-- Name: collection_schedules collection_schedules_officer_id_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.collection_schedules
+    ADD CONSTRAINT collection_schedules_officer_id_foreign FOREIGN KEY (officer_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+
+--
 -- Name: collection_schedules collection_schedules_tenant_id_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.collection_schedules
     ADD CONSTRAINT collection_schedules_tenant_id_foreign FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: deposit_requests deposit_requests_collection_schedule_id_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deposit_requests
+    ADD CONSTRAINT deposit_requests_collection_schedule_id_foreign FOREIGN KEY (collection_schedule_id) REFERENCES public.collection_schedules(id) ON DELETE SET NULL;
 
 
 --
@@ -1275,6 +1315,22 @@ ALTER TABLE ONLY public.offtaker_sales
 
 ALTER TABLE ONLY public.offtaker_sales
     ADD CONSTRAINT offtaker_sales_tenant_id_foreign FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: profiles profiles_payout_account_verified_by_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profiles
+    ADD CONSTRAINT profiles_payout_account_verified_by_foreign FOREIGN KEY (payout_account_verified_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+
+--
+-- Name: profiles profiles_registered_by_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profiles
+    ADD CONSTRAINT profiles_registered_by_foreign FOREIGN KEY (registered_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 
 --
@@ -1369,5 +1425,5 @@ ALTER TABLE ONLY public.waste_categories
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 4OtOhc0ouVqCVfS9F1XFqa3fyw4WvIfb7ROMKudAmszD52dIbsedHxcEsb1dTzU
+\unrestrict gbPFgHghhPADUnOiXqp19wuQJeZvob7lA5m7tlPAJuEJeSQIZq7NGGZMyRvv8sK
 
