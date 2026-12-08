@@ -1,0 +1,87 @@
+{
+    "summary": [
+        {
+            "category_id": "00000000-0000-4000-8000-000000000004",
+            "name": "Golden Kertas",
+            "unit": "kg",
+            "is_active": true,
+            "buying_price": 1000,
+            "in_weight": 20,
+            "in_amount": 20000,
+            "out_weight": 5,
+            "adjustment_weight": -1,
+            "shrinkage_value": 1000,
+            "stock_weight": 14,
+            "is_ready_to_haul": false,
+            "stock_value": 14000,
+            "total_revenue": 15000,
+            "total_profit": 10000
+        },
+        {
+            "category_id": "00000000-0000-4000-8000-000000000003",
+            "name": "Golden Plastik",
+            "unit": "kg",
+            "is_active": true,
+            "buying_price": 1500,
+            "in_weight": 19,
+            "in_amount": 28600,
+            "out_weight": 5.5,
+            "adjustment_weight": 1,
+            "shrinkage_value": 1500,
+            "stock_weight": 14.5,
+            "is_ready_to_haul": false,
+            "stock_value": 19250,
+            "total_revenue": 16500,
+            "total_profit": 8650
+        }
+    ],
+    "metrics": {
+        "total_stock_kg": 28.5,
+        "total_stock_value": 33250,
+        "total_offtaker_revenue": 31500,
+        "total_gross_profit": 18650,
+        "total_shrinkage_value": 2500,
+        "profit_after_shrinkage": 16150
+    },
+    "remaining_a": 19250,
+    "remaining_b": 14000,
+    "stock_a": 1450,
+    "stock_b": 1400,
+    "sale_costs_a": [
+        {
+            "cost": 3750,
+            "unit_price": 1500,
+            "ranges": [
+                {
+                    "lot_id": "00000000-0000-4000-8000-000000000006",
+                    "start": 250,
+                    "end": 500
+                }
+            ]
+        },
+        {
+            "cost": 2625,
+            "unit_price": 1500,
+            "ranges": [
+                {
+                    "lot_id": "00000000-0000-4000-8000-000000000006",
+                    "start": 500,
+                    "end": 675
+                }
+            ]
+        }
+    ],
+    "sale_costs_b": [
+        {
+            "cost": 5000,
+            "unit_price": 1000,
+            "ranges": [
+                {
+                    "lot_id": "00000000-0000-4000-8000-000000000014",
+                    "start": 600,
+                    "end": 1100
+                }
+            ]
+        }
+    ]
+}

@@ -166,7 +166,7 @@ class ResidentPortalTest extends TestCase
         ]);
 
         // Simulasikan setoran timbangan
-        $action = new RecordDepositAction;
+        $action = app(RecordDepositAction::class);
         $action->execute(
             residentId: $this->resident->id,
             officerId: $this->officer->id,
@@ -189,7 +189,7 @@ class ResidentPortalTest extends TestCase
     public function test_transaction_history_receipt_button_runs_on_the_csp_build_of_alpine(): void
     {
         $category = WasteCategory::where('tenant_id', $this->tenant->id)->firstOrFail();
-        $deposit = (new RecordDepositAction)->execute($this->resident->id, $this->officer->id, [['category_id' => $category->id, 'weight' => 2]]);
+        $deposit = app(RecordDepositAction::class)->execute($this->resident->id, $this->officer->id, [['category_id' => $category->id, 'weight' => 2]]);
 
         $response = $this->withSession(['resident_id' => $this->resident->id])->get('/warga/riwayat');
 
@@ -257,7 +257,7 @@ class ResidentPortalTest extends TestCase
             'is_active' => true,
         ]);
 
-        $action = new RecordDepositAction;
+        $action = app(RecordDepositAction::class);
         $depositResult = $action->execute(
             residentId: $this->resident->id,
             officerId: $this->officer->id,
@@ -337,7 +337,7 @@ class ResidentPortalTest extends TestCase
     public function test_resident_history_api_reveals_only_the_officer_name(): void
     {
         $category = WasteCategory::where('tenant_id', $this->tenant->id)->firstOrFail();
-        (new RecordDepositAction)->execute($this->resident->id, $this->officer->id, [['category_id' => $category->id, 'weight' => 2]]);
+        app(RecordDepositAction::class)->execute($this->resident->id, $this->officer->id, [['category_id' => $category->id, 'weight' => 2]]);
 
         $this->withSession(['resident_id' => $this->resident->id])->getJson('/api/warga/riwayat')
             ->assertOk()

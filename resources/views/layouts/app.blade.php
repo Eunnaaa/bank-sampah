@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $title ?? 'Si-BankSampah — Pengelolaan Bank Sampah Warga RT/RW' }}</title>
     
-    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\VersionedAsset::url('css/fonts.css') }}">
     
     <!-- CSS Utama (100% Identik) -->
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\VersionedAsset::url('css/app.css') }}">
     
     <!-- Alpine.js untuk Modal, Kalkulator & Baris Timbang -->
     <x-alpine />

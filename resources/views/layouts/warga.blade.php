@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $title ?? 'Portal Nasabah — Si-BankSampah' }}</title>
     
-    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\VersionedAsset::url('css/fonts.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\VersionedAsset::url('css/app.css') }}">
     <x-alpine />
 </head>
 <body @if(session('shared_device')) data-shared-device @endif>

@@ -145,8 +145,9 @@ class AuditRegressionTest extends TestCase
     {
         $this->get('/login')
             ->assertOk()
-            ->assertSee('js/alpine-csp-3.17.5.min.js" integrity="sha384-', false)
-            ->assertSee('css/fonts.css', false)
+            ->assertSee('js/alpine-csp-3.17.5.min.js?v=', false)
+            ->assertSee('integrity="sha384-', false)
+            ->assertSee('css/fonts.css?v=', false)
             ->assertDontSee('cdn.jsdelivr.net', false)
             ->assertDontSee('fonts.googleapis.com', false);
         $this->assertFileExists(public_path('js/alpine-csp-3.17.5.min.js'));
@@ -164,9 +165,12 @@ class AuditRegressionTest extends TestCase
         $response = $this->actingAs($officer)->get(route($routeName));
 
         $response->assertOk()
-            ->assertSee($asset.'" integrity="sha384-', false)
+            ->assertSee($asset.'?v=', false)
+            ->assertSee('integrity="sha384-', false)
             ->assertDontSee('js/alpine-3.17.5.min.js', false);
         $this->assertStringNotContainsString("'unsafe-eval'", $response->headers->get('Content-Security-Policy'));
+        // SRI harus melekat pada tag script aset berversi, bukan aset polos.
+        $this->assertMatchesRegularExpression('/'.preg_quote($asset, '/').'\?v=[0-9a-f]+" integrity="sha384-/', $response->getContent());
     }
 
     public function test_resident_deposit_request_page_loads_the_csp_compatible_alpine_build(): void
@@ -176,7 +180,8 @@ class AuditRegressionTest extends TestCase
         $response = $this->withSession(['resident_id' => $resident->id])->get(route('warga.deposits.index'));
 
         $response->assertOk()
-            ->assertSee('js/alpine-csp-3.17.5.min.js" integrity="sha384-', false)
+            ->assertSee('js/alpine-csp-3.17.5.min.js?v=', false)
+            ->assertSee('integrity="sha384-', false)
             ->assertDontSee('js/alpine-3.17.5.min.js', false);
         $this->assertStringNotContainsString("'unsafe-eval'", $response->headers->get('Content-Security-Policy'));
     }
@@ -186,7 +191,8 @@ class AuditRegressionTest extends TestCase
         $response = $this->get(route('home'));
 
         $response->assertOk()
-            ->assertSee('js/alpine-csp-3.17.5.min.js" integrity="sha384-', false)
+            ->assertSee('js/alpine-csp-3.17.5.min.js?v=', false)
+            ->assertSee('integrity="sha384-', false)
             ->assertDontSee('js/alpine-3.17.5.min.js', false);
         $this->assertStringNotContainsString("'unsafe-eval'", $response->headers->get('Content-Security-Policy'));
     }

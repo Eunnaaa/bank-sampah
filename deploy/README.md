@@ -57,7 +57,7 @@ Keterangan:
 
 * `DOMAIN` diisi nama domain saja, tanpa `https://`.
 * `ENABLE_CERTBOT=1` membuat `APP_URL=https://domain-anda.com`, memasang certbot, dan mengalihkan HTTP ke HTTPS.
-* `ENABLE_QUEUE_WORKER=1` membuat `QUEUE_CONNECTION=database` dan mengaktifkan Supervisor worker.
+* `ENABLE_QUEUE_WORKER=1` membuat `QUEUE_CONNECTION=database` dan mengaktifkan Supervisor worker. Sejak optimasi performa ini adalah **default** (`ENABLE_QUEUE_WORKER` tidak perlu ditulis); dengan queue database, pengiriman WhatsApp bukti transfer tidak lagi menahan worker PHP-FPM selama panggilan API Fonnte. Detail audit dan pengukuran: `docs/PERFORMANCE.md`.
 * Jika token Fonnte tidak diekspor, aplikasi tetap berjalan tetapi bukti transfer tidak dikirim otomatis ke WhatsApp.
 
 Setelah setup selesai, buat akun pengurus pertama secara interaktif:

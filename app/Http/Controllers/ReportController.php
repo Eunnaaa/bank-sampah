@@ -182,7 +182,7 @@ class ReportController extends Controller
             fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
             $this->writeCsvRow($file, ['ID Transaksi', 'Tanggal', 'Jenis', 'Nama Nasabah', 'Alamat/Rumah', 'Nominal (Rp)', 'Petugas', 'Catatan', 'ID Transaksi Asal']);
 
-            $transactions = $query->with(['resident', 'officer'])->orderByPostedAt('asc')->lazy(200);
+            $transactions = $query->with(['resident', 'officer'])->orderByPostedAt('asc')->lazy(1000);
             foreach ($transactions as $tx) {
                 $this->writeCsvRow($file, [
                     $tx->id,

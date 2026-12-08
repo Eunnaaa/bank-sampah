@@ -1,4 +1,4 @@
-<script defer src="{{ asset('js/alpine-csp-3.17.5.min.js') }}" integrity="sha384-Q4UOujiwqAb/jTt3ki4pdkETk4I3rIFQX8h271PLI41okj/YIKY7IQQFMw73wkrX" nonce="{{ $cspNonce ?? '' }}"></script>
+<script defer src="{{ \App\Support\VersionedAsset::url('js/alpine-csp-3.17.5.min.js') }}" integrity="sha384-Q4UOujiwqAb/jTt3ki4pdkETk4I3rIFQX8h271PLI41okj/YIKY7IQQFMw73wkrX" nonce="{{ $cspNonce ?? '' }}"></script>
 <script nonce="{{ $cspNonce ?? '' }}">
     // Alpine versi CSP tidak menjalankan fungsi global, template literal, atau optional chaining di atribut HTML.
     // Logika halaman ditaruh di komponen Alpine.data(), dan bagian yang dipakai bersama ada di sini.

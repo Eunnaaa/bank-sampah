@@ -6,6 +6,7 @@ use App\Http\Requests\StoreWasteCategoryRequest;
 use App\Http\Requests\UpdateWasteCategoryRequest;
 use App\Models\AuditLog;
 use App\Models\WasteCategory;
+use App\Services\PublicSiteCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ use Illuminate\Validation\ValidationException;
 
 class CategoryController extends Controller
 {
+    public function __construct(private PublicSiteCache $publicCache) {}
+
     public function index()
     {
         $categories = WasteCategory::forTenant(auth()->user()->tenant_id)->orderBy('name')->get();
@@ -23,7 +26,7 @@ class CategoryController extends Controller
 
     public function store(StoreWasteCategoryRequest $request): RedirectResponse
     {
-        return DB::transaction(function () use ($request): RedirectResponse {
+        $response = DB::transaction(function () use ($request): RedirectResponse {
             $validated = $request->validated();
 
             $cat = WasteCategory::create([
@@ -52,11 +55,15 @@ class CategoryController extends Controller
 
             return back()->with('success', "Komoditas {$cat->name} berhasil ditambahkan ke katalog.");
         });
+
+        $this->publicCache->invalidate(auth()->user()->tenant_id);
+
+        return $response;
     }
 
     public function updatePrice(Request $request, string $id): RedirectResponse
     {
-        return DB::transaction(function () use ($request, $id): RedirectResponse {
+        $response = DB::transaction(function () use ($request, $id): RedirectResponse {
             $request->validate([
                 'price_per_unit' => 'required|integer|min:1|max:2147483647',
             ]);
@@ -79,11 +86,15 @@ class CategoryController extends Controller
 
             return back()->with('success', "Harga {$cat->name} berhasil diperbarui.");
         });
+
+        $this->publicCache->invalidate(auth()->user()->tenant_id);
+
+        return $response;
     }
 
     public function update(UpdateWasteCategoryRequest $request, string $id): RedirectResponse
     {
-        return DB::transaction(function () use ($request, $id): RedirectResponse {
+        $response = DB::transaction(function () use ($request, $id): RedirectResponse {
             $cat = WasteCategory::forTenant(auth()->user()->tenant_id)->lockForUpdate()->findOrFail($id);
             $validated = $request->validated();
 
@@ -112,11 +123,15 @@ class CategoryController extends Controller
 
             return back()->with('success', "Komoditas {$cat->name} berhasil diperbarui.");
         });
+
+        $this->publicCache->invalidate(auth()->user()->tenant_id);
+
+        return $response;
     }
 
     public function destroy(string $id): RedirectResponse
     {
-        return DB::transaction(function () use ($id): RedirectResponse {
+        $response = DB::transaction(function () use ($id): RedirectResponse {
             $cat = WasteCategory::forTenant(auth()->user()->tenant_id)->lockForUpdate()->findOrFail($id);
             if ($cat->hasHistory()) {
                 $cat->update(['is_active' => false]);
@@ -149,11 +164,15 @@ class CategoryController extends Controller
 
             return back()->with('success', "Komoditas {$name} berhasil dihapus dari katalog.");
         });
+
+        $this->publicCache->invalidate(auth()->user()->tenant_id);
+
+        return $response;
     }
 
     public function toggleStatus(string $id): RedirectResponse
     {
-        return DB::transaction(function () use ($id): RedirectResponse {
+        $response = DB::transaction(function () use ($id): RedirectResponse {
             $cat = WasteCategory::forTenant(auth()->user()->tenant_id)->lockForUpdate()->findOrFail($id);
             $cat->update(['is_active' => ! $cat->is_active]);
 
@@ -171,5 +190,9 @@ class CategoryController extends Controller
 
             return back()->with('success', "Status komoditas {$cat->name} berhasil diubah.");
         });
+
+        $this->publicCache->invalidate(auth()->user()->tenant_id);
+
+        return $response;
     }
 }

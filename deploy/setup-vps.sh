@@ -14,7 +14,7 @@ DB_PASS="${DB_PASS:-}"
 DOMAIN="${DOMAIN:-}"
 CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
 ENABLE_CERTBOT="${ENABLE_CERTBOT:-0}"
-ENABLE_QUEUE_WORKER="${ENABLE_QUEUE_WORKER:-0}"
+ENABLE_QUEUE_WORKER="${ENABLE_QUEUE_WORKER:-1}"
 APP_URL="${APP_URL:-}"
 TRUSTED_PROXIES_VALUE="${TRUSTED_PROXIES:-}"
 FONNTE_TOKEN_VALUE="${FONNTE_TOKEN:-}"
@@ -291,7 +291,7 @@ if [[ "${ENABLE_QUEUE_WORKER}" == "1" ]]; then
 else
   rm -f /etc/supervisor/conf.d/bank-sampah-worker.conf
   systemctl disable --now supervisor >/dev/null 2>&1 || true
-  echo "Supervisor worker dimatikan (ENABLE_QUEUE_WORKER=0) untuk menghemat RAM."
+  echo "Supervisor worker dimatikan (ENABLE_QUEUE_WORKER=0); pastikan QUEUE_CONNECTION=sync di .env."
 fi
 
 # Hemat RAM: nonaktifkan postfix (MAIL_MAILER=log) dan batasi journald ke 16M

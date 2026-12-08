@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>@yield('title') · Si-BankSampah</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\VersionedAsset::url('css/app.css') }}">
 </head>
 <body>
     <main style="display: grid; min-height: 100vh; place-items: center; padding: 24px;">

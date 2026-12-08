@@ -9,17 +9,22 @@ use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\WasteCategory;
 use App\Notifications\ResidentActivityNotification;
+use App\Services\PublicSiteCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class RecordDepositAction
 {
+    public function __construct(private PublicSiteCache $publicCache) {}
+
     public function execute(string $residentId, string $officerId, array $items, ?string $notes = null, ?string $requestId = null, ?string $depositRequestId = null): array
     {
-        return DB::transaction(function () use ($residentId, $officerId, $items, $notes, $requestId, $depositRequestId): array {
+        $tenantId = null;
+        $result = DB::transaction(function () use ($residentId, $officerId, $items, $notes, $requestId, $depositRequestId, &$tenantId): array {
             // 1. Lock saldo warga (Pencegahan Race Condition)
             $actor = Profile::whereIn('role', ['admin', 'officer'])->active()->findOrFail($officerId);
             abort_unless($actor->tenant_id, 403);
+            $tenantId = $actor->tenant_id;
 
             $resident = Profile::forTenant($actor->tenant_id)->where('id', $residentId)
                 ->where('role', 'resident')
@@ -140,5 +145,11 @@ class RecordDepositAction
                 'receipt' => $tx->receiptData(),
             ];
         });
+
+        if ($tenantId !== null) {
+            $this->publicCache->invalidate($tenantId);
+        }
+
+        return $result;
     }
 }

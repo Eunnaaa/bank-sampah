@@ -1,0 +1,124 @@
+{
+    "measured_at": "2026-12-08T14:07:46+00:00",
+    "git_commit": "79b7206",
+    "git_dirty": true,
+    "php_version": "8.6.0",
+    "iterations_note": "median dari 2-5 iterasi setelah 1 pemanasan, dalam proses phpunit (tanpa opcache produksi)",
+    "dataset": {
+        "profiles": 152,
+        "transactions": 5148,
+        "transaction_items": 8915,
+        "offtaker_sales": 45,
+        "offtaker_sale_items": 132,
+        "stock_adjustments": 12,
+        "audit_logs": 3000,
+        "deposit_requests": 80
+    },
+    "results": {
+        "public.home": {
+            "wall_ms_median": 14.73,
+            "wall_ms_min": 13.85,
+            "wall_ms_max": 15.61,
+            "queries_median": 4,
+            "query_ms_median": 7.29
+        },
+        "public.terms": {
+            "wall_ms_median": 1.83,
+            "wall_ms_min": 1.79,
+            "wall_ms_max": 1.9,
+            "queries_median": 2,
+            "query_ms_median": 0.58
+        },
+        "public.balance_form": {
+            "wall_ms_median": 3.03,
+            "wall_ms_min": 3.01,
+            "wall_ms_max": 3.06,
+            "queries_median": 0,
+            "query_ms_median": 0
+        },
+        "admin.dashboard": {
+            "wall_ms_median": 1389.45,
+            "wall_ms_min": 1382.45,
+            "wall_ms_max": 1406.96,
+            "queries_median": 94,
+            "query_ms_median": 1105.38
+        },
+        "admin.reports.month": {
+            "wall_ms_median": 20.45,
+            "wall_ms_min": 19.85,
+            "wall_ms_max": 21.22,
+            "queries_median": 10,
+            "query_ms_median": 7.16
+        },
+        "admin.reports.all": {
+            "wall_ms_median": 33.08,
+            "wall_ms_min": 32.32,
+            "wall_ms_max": 33.62,
+            "queries_median": 10,
+            "query_ms_median": 19.38
+        },
+        "admin.sales.inventory": {
+            "wall_ms_median": 1341.77,
+            "wall_ms_min": 1340.64,
+            "wall_ms_max": 1347.41,
+            "queries_median": 85,
+            "query_ms_median": 1059.01
+        },
+        "admin.weighing": {
+            "wall_ms_median": 9.94,
+            "wall_ms_min": 9.87,
+            "wall_ms_max": 10.85,
+            "queries_median": 5,
+            "query_ms_median": 1.59
+        },
+        "admin.audit_log": {
+            "wall_ms_median": 9.43,
+            "wall_ms_min": 9.34,
+            "wall_ms_max": 10.42,
+            "queries_median": 4,
+            "query_ms_median": 4.16
+        },
+        "resident.dashboard": {
+            "wall_ms_median": 25.44,
+            "wall_ms_min": 24.16,
+            "wall_ms_max": 25.85,
+            "queries_median": 17,
+            "query_ms_median": 14.58
+        },
+        "resident.riwayat": {
+            "wall_ms_median": 13.7,
+            "wall_ms_min": 12.28,
+            "wall_ms_max": 13.91,
+            "queries_median": 8,
+            "query_ms_median": 4.75
+        },
+        "resident.api.summary": {
+            "wall_ms_median": 5.63,
+            "wall_ms_min": 5.52,
+            "wall_ms_max": 8.75,
+            "queries_median": 7,
+            "query_ms_median": 4.56
+        },
+        "service.inventory_summary": {
+            "wall_ms_median": 1327.03,
+            "wall_ms_min": 1320.27,
+            "wall_ms_max": 1349.09,
+            "queries_median": 76,
+            "query_ms_median": 1057.28
+        },
+        "service.fifo_sale_costs": {
+            "wall_ms_median": 32.61,
+            "wall_ms_min": 31.97,
+            "wall_ms_max": 36.12,
+            "queries_median": 8,
+            "query_ms_median": 15.91
+        },
+        "export.ledger_csv": {
+            "wall_ms_median": 475.41,
+            "wall_ms_min": 457.87,
+            "wall_ms_max": 492.96,
+            "queries_median": 79,
+            "query_ms_median": 233.05
+        }
+    }
+}

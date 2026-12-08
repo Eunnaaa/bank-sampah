@@ -2,21 +2,23 @@
 
 namespace App\Services;
 
-use App\Models\OfftakerSaleItem;
 use App\Models\StockAdjustment;
 use App\Models\Transaction;
-use App\Models\TransactionItem;
 use App\Models\WasteCategory;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class InventoryService
 {
     /**
      * Mengambil ringkasan stok gudang per komoditas untuk tenant tertentu.
+     *
+     * Seluruh baris FIFO untuk tenant dimuat sekali dengan join eksplisit
+     * (setara baris-per-baris dengan scope forTenant lama), lalu perhitungan
+     * lot per komoditas berjalan dalam memori dengan algoritma yang sama.
      */
     public function getInventorySummary(string $tenantId): Collection
     {
@@ -25,17 +27,22 @@ class InventoryService
             ->get();
 
         // 1. Total timbangan masuk dari warga (deposit)
-        $inflowAggregates = TransactionItem::forTenant($tenantId)
-            ->whereHas('transaction', fn ($q) => $q->where('type', 'deposit'))
-            ->groupBy('category_id')
-            ->selectRaw('category_id, sum(weight) as total_weight, sum(subtotal) as total_amount')
+        $inflowAggregates = DB::table('transaction_items as ti')
+            ->join('transactions as t', 'ti.transaction_id', '=', 't.id')
+            ->join('profiles as p', 't.resident_id', '=', 'p.id')
+            ->where('p.tenant_id', $tenantId)
+            ->where('t.type', 'deposit')
+            ->groupBy('ti.category_id')
+            ->selectRaw('ti.category_id, sum(ti.weight) as total_weight, sum(ti.subtotal) as total_amount')
             ->get()
             ->keyBy('category_id');
 
         // 2. Total timbangan keluar ke pengepul (offtaker sale)
-        $outflowAggregates = OfftakerSaleItem::forTenant($tenantId)
-            ->groupBy('category_id')
-            ->selectRaw('category_id, coalesce(sum(weight), 0) as total_weight, coalesce(sum(subtotal), 0) as total_revenue, coalesce(sum(profit_subtotal), 0) as total_profit')
+        $outflowAggregates = DB::table('offtaker_sale_items as osi')
+            ->join('offtaker_sales as s', 'osi.offtaker_sale_id', '=', 's.id')
+            ->where('s.tenant_id', $tenantId)
+            ->groupBy('osi.category_id')
+            ->selectRaw('osi.category_id, coalesce(sum(osi.weight), 0) as total_weight, coalesce(sum(osi.subtotal), 0) as total_revenue, coalesce(sum(osi.profit_subtotal), 0) as total_profit')
             ->get()
             ->keyBy('category_id');
 
@@ -45,7 +52,13 @@ class InventoryService
             ->get()
             ->keyBy('category_id');
 
-        return $categories->map(function (WasteCategory $cat) use ($inflowAggregates, $outflowAggregates, $adjustmentAggregates) {
+        // 3. Baris FIFO seluruh komoditas dimuat sekali, lalu dikelompokkan per komoditas.
+        $depositRows = $this->groupByCategory($this->depositLotRows($tenantId));
+        $surplusRows = $this->groupByCategory($this->surplusLotRows($tenantId));
+        $saleRows = $this->groupByCategory($this->saleOutflowRows($tenantId));
+        $shrinkageRows = $this->groupByCategory($this->shrinkageRows($tenantId));
+
+        return $categories->map(function (WasteCategory $cat) use ($inflowAggregates, $outflowAggregates, $adjustmentAggregates, $depositRows, $surplusRows, $saleRows, $shrinkageRows) {
             $in = $inflowAggregates->get($cat->id);
             $out = $outflowAggregates->get($cat->id);
             $adjustment = $adjustmentAggregates->get($cat->id);
@@ -69,7 +82,12 @@ class InventoryService
                 'stock_weight' => $currentStock,
                 'ready_threshold' => $cat->ready_threshold === null ? null : (float) $cat->ready_threshold,
                 'is_ready_to_haul' => $cat->ready_threshold !== null && $currentStock >= (float) $cat->ready_threshold,
-                'stock_value' => $currentStock > 0 ? $this->remainingCost($cat) : 0,
+                'stock_value' => $currentStock > 0 ? $this->remainingCostFromRows(
+                    $depositRows[$cat->id] ?? [],
+                    $surplusRows[$cat->id] ?? [],
+                    $saleRows[$cat->id] ?? [],
+                    $shrinkageRows[$cat->id] ?? [],
+                ) : 0,
                 'total_revenue' => (int) ($out?->total_revenue ?? 0),
                 'total_profit' => (int) ($out?->total_profit ?? 0),
             ];
@@ -103,13 +121,21 @@ class InventoryService
      */
     public function saleCosts(WasteCategory $category, array $weights, CarbonImmutable $saleDate): array
     {
-        $sales = $this->activeSaleItems($category);
-        if ((clone $sales)->whereHas('sale', fn (Builder $query): Builder => $query->whereDate('sale_date', '>', $saleDate->toDateString()))->exists()) {
+        $hasLaterSale = DB::table('offtaker_sale_items as osi')
+            ->join('offtaker_sales as s', 'osi.offtaker_sale_id', '=', 's.id')
+            ->leftJoin('offtaker_sales as rev', 'rev.reversal_of_id', '=', 's.id')
+            ->where('s.tenant_id', $category->tenant_id)
+            ->where('osi.category_id', $category->id)
+            ->whereNull('s.reversal_of_id')
+            ->whereNull('rev.id')
+            ->whereDate('s.sale_date', '>', $saleDate->toDateString())
+            ->exists();
+        if ($hasLaterSale) {
             throw ValidationException::withMessages(['sale_date' => "Tanggal penjualan {$category->name} tidak boleh mendahului penjualan yang sudah dicatat."]);
         }
 
-        $lots = $this->lots($category);
-        $consumed = $this->consumedRanges($category, $lots);
+        $lots = $this->lotsFor($category);
+        $consumed = $this->consumedFor($category, $lots);
         $before = $saleDate->addDay()->startOfDay();
         $eligible = array_filter($lots, fn (array $lot): bool => $lot['recorded_at'] < $before);
         $allocations = array_fill(0, count($weights), ['cost' => 0, 'unit_price' => 0, 'ranges' => []]);
@@ -146,9 +172,9 @@ class InventoryService
      */
     public function remainingCost(WasteCategory $category): int
     {
-        $lots = $this->lots($category);
+        $lots = $this->lotsFor($category);
         $cost = 0;
-        foreach ($this->availableRanges($lots, $this->consumedRanges($category, $lots)) as ['start' => $start, 'end' => $end, 'price' => $price]) {
+        foreach ($this->availableRanges($lots, $this->consumedFor($category, $lots)) as ['start' => $start, 'end' => $end, 'price' => $price]) {
             $cost += self::priceForWeight($end, $price) - self::priceForWeight($start, $price);
         }
 
@@ -157,8 +183,8 @@ class InventoryService
 
     public function assertDepositHasNotBeenSold(WasteCategory $category, Transaction $deposit): void
     {
-        $lots = $this->lots($category);
-        $consumed = $this->consumedRanges($category, $lots);
+        $lots = $this->lotsFor($category);
+        $consumed = $this->consumedFor($category, $lots);
         foreach ($lots as $lot) {
             if ($lot['transaction_id'] === $deposit->id && isset($consumed[$lot['id']])) {
                 throw ValidationException::withMessages(['reason' => "Sebagian stok {$category->name} dari setoran ini sudah terjual atau dihapus lewat stok opname. Koreksi penjualan terkait terlebih dahulu."]);
@@ -167,33 +193,80 @@ class InventoryService
     }
 
     /**
-     * Lot persediaan dalam urutan FIFO: setoran warga dulu, lalu kelebihan stok hasil opname tanpa modal.
+     * Modal sisa stok dari baris yang sudah dimuat massal — algoritma identik dengan remainingCost().
+     *
+     * @param  list<object>  $depositRows
+     * @param  list<object>  $surplusRows
+     * @param  list<object>  $saleRows
+     * @param  list<object>  $shrinkageRows
+     */
+    private function remainingCostFromRows(array $depositRows, array $surplusRows, array $saleRows, array $shrinkageRows): int
+    {
+        if ($depositRows === [] && $surplusRows === []) {
+            return 0;
+        }
+        $lots = $this->buildLots($depositRows, $surplusRows);
+        $cost = 0;
+        foreach ($this->availableRanges($lots, $this->buildConsumed($lots, $saleRows, $shrinkageRows)) as ['start' => $start, 'end' => $end, 'price' => $price]) {
+            $cost += self::priceForWeight($end, $price) - self::priceForWeight($start, $price);
+        }
+
+        return $cost;
+    }
+
+    /**
+     * Lot persediaan satu komoditas dalam urutan FIFO, dimuat dari database dengan join eksplisit.
      *
      * @return list<array{id: string, transaction_id: ?string, hundredths: int, price: int, recorded_at: CarbonInterface}>
      */
-    private function lots(WasteCategory $category): array
+    private function lotsFor(WasteCategory $category): array
+    {
+        return $this->buildLots(
+            $this->depositLotRows($category->tenant_id, $category->id),
+            $this->surplusLotRows($category->tenant_id, $category->id),
+        );
+    }
+
+    /**
+     * @param  list<array{id: string, transaction_id: ?string, hundredths: int, price: int, recorded_at: CarbonInterface}>  $lots
+     * @return array<string, list<array{start: int, end: int}>>
+     */
+    private function consumedFor(WasteCategory $category, array $lots): array
+    {
+        return $this->buildConsumed(
+            $lots,
+            $this->saleOutflowRows($category->tenant_id, $category->id),
+            $this->shrinkageRows($category->tenant_id, $category->id),
+        );
+    }
+
+    /**
+     * Merakit lot FIFO: setoran warga dulu, lalu kelebihan stok hasil opname tanpa modal.
+     *
+     * @param  list<object>  $depositRows
+     * @param  list<object>  $surplusRows
+     * @return list<array{id: string, transaction_id: ?string, hundredths: int, price: int, recorded_at: CarbonInterface}>
+     */
+    private function buildLots(array $depositRows, array $surplusRows): array
     {
         $lots = [];
-        $deposits = $this->depositLots($category)->with('transaction:id,created_at')->lazy();
-        foreach ($deposits as $deposit) {
+        foreach ($depositRows as $deposit) {
             $lots[] = [
                 'id' => $deposit->id,
                 'transaction_id' => $deposit->transaction_id,
                 'hundredths' => (int) round((float) $deposit->weight * 100),
-                'price' => $deposit->price_per_unit_at_transaction,
-                'recorded_at' => $deposit->transaction->created_at,
+                'price' => (int) $deposit->price_per_unit_at_transaction,
+                'recorded_at' => $deposit->recorded_at_carbon,
             ];
         }
 
-        $surpluses = StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)
-            ->where('weight', '>', 0)->orderBy('created_at')->orderBy('id')->lazy();
-        foreach ($surpluses as $surplus) {
+        foreach ($surplusRows as $surplus) {
             $lots[] = [
                 'id' => $surplus->id,
                 'transaction_id' => null,
                 'hundredths' => (int) round((float) $surplus->weight * 100),
                 'price' => 0,
-                'recorded_at' => $surplus->created_at,
+                'recorded_at' => $surplus->recorded_at_carbon,
             ];
         }
 
@@ -201,31 +274,32 @@ class InventoryService
     }
 
     /**
+     * Merekonstruksi rentang lot yang sudah terpakai — logika identik dengan consumedRanges() asli.
+     *
      * @param  list<array{id: string, transaction_id: ?string, hundredths: int, price: int, recorded_at: CarbonInterface}>  $lots
+     * @param  list<object>  $saleRows
+     * @param  list<object>  $shrinkageRows
      * @return array<string, list<array{start: int, end: int}>>
      */
-    private function consumedRanges(WasteCategory $category, array $lots): array
+    private function buildConsumed(array $lots, array $saleRows, array $shrinkageRows): array
     {
         $timezone = config('app.business_timezone');
-        $sales = $this->activeSaleItems($category)->with('sale:id,sale_date,created_at')->get()
-            ->map(fn (OfftakerSaleItem $item): array => [
-                'id' => $item->id,
-                'recorded_at' => $item->sale->created_at,
-                'before' => CarbonImmutable::parse($item->sale->sale_date->toDateString(), $timezone)->addDay()->startOfDay(),
-                'weight' => (int) round((float) $item->weight * 100),
-                'cost' => $item->cost_subtotal,
-                'ranges' => $item->inventory_allocations,
-            ]);
-        $shrinkages = StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)
-            ->where('weight', '<', 0)->get()
-            ->map(fn (StockAdjustment $adjustment): array => [
-                'id' => $adjustment->id,
-                'recorded_at' => $adjustment->created_at,
-                'before' => null,
-                'weight' => -(int) round((float) $adjustment->weight * 100),
-                'cost' => $adjustment->cost_value,
-                'ranges' => $adjustment->inventory_allocations,
-            ]);
+        $sales = collect($saleRows)->map(fn (object $row): array => [
+            'id' => $row->id,
+            'recorded_at' => $row->recorded_at_carbon,
+            'before' => CarbonImmutable::parse($row->sale_date, $timezone)->addDay()->startOfDay(),
+            'weight' => (int) round((float) $row->weight * 100),
+            'cost' => (int) $row->cost_subtotal,
+            'ranges' => $row->allocations,
+        ]);
+        $shrinkages = collect($shrinkageRows)->map(fn (object $row): array => [
+            'id' => $row->id,
+            'recorded_at' => $row->recorded_at_carbon,
+            'before' => null,
+            'weight' => -(int) round((float) $row->weight * 100),
+            'cost' => (int) $row->cost_value,
+            'ranges' => $row->allocations,
+        ]);
         $outflows = $sales->concat($shrinkages);
         $consumed = [];
         foreach ($outflows->whereNotNull('ranges') as $outflow) {
@@ -266,6 +340,129 @@ class InventoryService
         }
 
         return $consumed;
+    }
+
+    /**
+     * Baris lot setoran aktif dalam urutan FIFO persis seperti depositLots() lama:
+     * inventory_sequence NULL lebih dulu, lalu berurut sequence, created_at, id.
+     * Setara scope TransactionItem::forTenant + activeDeposit, ditulis sebagai join.
+     *
+     * @return list<object>
+     */
+    private function depositLotRows(string $tenantId, ?string $categoryId = null): array
+    {
+        return DB::table('transaction_items as ti')
+            ->join('transactions as t', 'ti.transaction_id', '=', 't.id')
+            ->join('profiles as p', 't.resident_id', '=', 'p.id')
+            ->leftJoin('transactions as rev', 'rev.reversal_of_id', '=', 't.id')
+            ->where('p.tenant_id', $tenantId)
+            ->where('t.type', 'deposit')
+            ->whereNull('t.reversal_of_id')
+            ->whereNull('rev.id')
+            ->when($categoryId, fn ($q) => $q->where('ti.category_id', $categoryId))
+            ->select('ti.id', 'ti.transaction_id', 'ti.category_id', 'ti.weight', 'ti.price_per_unit_at_transaction', 't.created_at as recorded_at')
+            ->orderBy('ti.category_id')
+            ->orderByRaw('ti.inventory_sequence is not null')
+            ->orderBy('ti.inventory_sequence')
+            ->orderBy('ti.created_at')
+            ->orderBy('ti.id')
+            ->get()
+            ->map(fn (object $row): object => $this->withRecordedAt($row))
+            ->all();
+    }
+
+    /**
+     * Baris surplus opname (lot tanpa modal), urutan sama dengan lots() lama.
+     *
+     * @return list<object>
+     */
+    private function surplusLotRows(string $tenantId, ?string $categoryId = null): array
+    {
+        return DB::table('stock_adjustments')
+            ->where('tenant_id', $tenantId)
+            ->where('weight', '>', 0)
+            ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
+            ->select('id', 'category_id', 'weight', 'created_at as recorded_at')
+            ->orderBy('category_id')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (object $row): object => $this->withRecordedAt($row))
+            ->all();
+    }
+
+    /**
+     * Baris penjualan aktif — setara activeSaleItems() lama, ditulis sebagai join.
+     *
+     * @return list<object>
+     */
+    private function saleOutflowRows(string $tenantId, ?string $categoryId = null): array
+    {
+        return DB::table('offtaker_sale_items as osi')
+            ->join('offtaker_sales as s', 'osi.offtaker_sale_id', '=', 's.id')
+            ->leftJoin('offtaker_sales as rev', 'rev.reversal_of_id', '=', 's.id')
+            ->where('s.tenant_id', $tenantId)
+            ->whereNull('s.reversal_of_id')
+            ->whereNull('rev.id')
+            ->when($categoryId, fn ($q) => $q->where('osi.category_id', $categoryId))
+            ->select('osi.id', 'osi.category_id', 'osi.weight', 'osi.cost_subtotal', 'osi.inventory_allocations', 's.created_at as recorded_at', 's.sale_date')
+            ->orderBy('osi.category_id')
+            ->orderBy('osi.id')
+            ->get()
+            ->map(fn (object $row): object => $this->withAllocations($this->withRecordedAt($row)))
+            ->all();
+    }
+
+    /**
+     * Baris susut opname (weight negatif).
+     *
+     * @return list<object>
+     */
+    private function shrinkageRows(string $tenantId, ?string $categoryId = null): array
+    {
+        return DB::table('stock_adjustments')
+            ->where('tenant_id', $tenantId)
+            ->where('weight', '<', 0)
+            ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
+            ->select('id', 'category_id', 'weight', 'cost_value', 'inventory_allocations', 'created_at as recorded_at')
+            ->orderBy('category_id')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (object $row): object => $this->withAllocations($this->withRecordedAt($row)))
+            ->all();
+    }
+
+    /**
+     * Mengurai timestamp dengan cara yang sama seperti cast Eloquent (timezone default aplikasi).
+     */
+    private function withRecordedAt(object $row): object
+    {
+        $row->recorded_at_carbon = CarbonImmutable::parse($row->recorded_at);
+        unset($row->recorded_at);
+
+        return $row;
+    }
+
+    private function withAllocations(object $row): object
+    {
+        $row->allocations = $row->inventory_allocations === null ? null : json_decode($row->inventory_allocations, true, 512, JSON_THROW_ON_ERROR);
+        unset($row->inventory_allocations);
+
+        return $row;
+    }
+
+    /**
+     * @param  list<object>  $rows
+     * @return array<string, list<object>>
+     */
+    private function groupByCategory(array $rows): array
+    {
+        $grouped = [];
+        foreach ($rows as $row) {
+            $grouped[$row->category_id][] = $row;
+        }
+
+        return $grouped;
     }
 
     /**
@@ -315,25 +512,21 @@ class InventoryService
      */
     public function stockHundredths(WasteCategory $category): int
     {
-        $deposited = (float) TransactionItem::forTenant($category->tenant_id)->where('category_id', $category->id)
-            ->whereHas('transaction', fn (Builder $query): Builder => $query->where('type', 'deposit'))->sum('weight');
-        $sold = (float) OfftakerSaleItem::forTenant($category->tenant_id)->where('category_id', $category->id)->sum('weight');
+        $deposited = (float) DB::table('transaction_items as ti')
+            ->join('transactions as t', 'ti.transaction_id', '=', 't.id')
+            ->join('profiles as p', 't.resident_id', '=', 'p.id')
+            ->where('p.tenant_id', $category->tenant_id)
+            ->where('t.type', 'deposit')
+            ->where('ti.category_id', $category->id)
+            ->sum('ti.weight');
+        $sold = (float) DB::table('offtaker_sale_items as osi')
+            ->join('offtaker_sales as s', 'osi.offtaker_sale_id', '=', 's.id')
+            ->where('s.tenant_id', $category->tenant_id)
+            ->where('osi.category_id', $category->id)
+            ->sum('osi.weight');
         $adjusted = (float) StockAdjustment::forTenant($category->tenant_id)->where('category_id', $category->id)->sum('weight');
 
         return (int) round(($deposited - $sold + $adjusted) * 100);
-    }
-
-    private function activeSaleItems(WasteCategory $category): Builder
-    {
-        return OfftakerSaleItem::forTenant($category->tenant_id)->where('category_id', $category->id)
-            ->whereHas('sale', fn (Builder $sale): Builder => $sale->activeSale());
-    }
-
-    private function depositLots(WasteCategory $category): Builder
-    {
-        return TransactionItem::forTenant($category->tenant_id)->where('category_id', $category->id)
-            ->whereHas('transaction', fn (Builder $transaction): Builder => $transaction->activeDeposit())
-            ->orderByRaw('inventory_sequence is not null')->orderBy('inventory_sequence')->orderBy('created_at')->orderBy('id');
     }
 
     public static function priceForWeight(int $hundredths, int $price): int

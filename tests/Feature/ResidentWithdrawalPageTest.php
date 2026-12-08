@@ -86,6 +86,19 @@ class ResidentWithdrawalPageTest extends TestCase
     /**
      * @param  array<string, mixed>  $attributes
      */
+    public function test_dashboard_shows_pending_payout_amount_even_though_pending_is_not_posted(): void
+    {
+        $resident = Profile::where('role', 'resident')->firstOrFail();
+        $resident->update(['balance' => 50000]);
+        $this->withdrawal($resident, 7000, Transaction::PAYOUT_PENDING);
+        $this->withdrawal($resident, 8000, Transaction::PAYOUT_PAID, ['payout_paid_at' => now()]);
+
+        $this->actingAs($resident)->withSession(['resident_id' => $resident->id])
+            ->get(route('warga.dashboard'))
+            ->assertOk()
+            ->assertViewHas('pendingWithdrawalAmount', 7000);
+    }
+
     private function withdrawal(Profile $resident, int $amount, string $status, array $attributes = []): Transaction
     {
         return Transaction::create([

@@ -33,16 +33,26 @@ class AdminDashboardController extends Controller
         $inventorySummary = $this->inventoryService->getInventorySummary($tenantId);
         $inventoryMetrics = $this->inventoryService->getInventoryMetrics($inventorySummary);
 
-        $residentStats = Profile::forTenant($tenantId)->where('role', 'resident')->active()
-            ->selectRaw('count(*) as count, coalesce(sum(balance), 0) as balance, count(pin_hash) as activated_pins')
+        // Satu pemindaian tabel profiles untuk seluruh statistik peran.
+        $profileStats = Profile::forTenant($tenantId)
+            ->selectRaw("
+                count(case when role = 'resident' and deactivated_at is null and registration_requested_at is null then 1 end) as resident_count,
+                coalesce(sum(case when role = 'resident' and deactivated_at is null and registration_requested_at is null then balance else 0 end), 0) as resident_balance,
+                count(case when role = 'resident' and deactivated_at is null and registration_requested_at is null and pin_hash is not null then 1 end) as activated_pins,
+                count(case when role = 'resident' and deactivated_at is null and registration_requested_at is not null then 1 end) as pending_registrations,
+                count(case when role = 'officer' and deactivated_at is null and registration_requested_at is null then 1 end) as officers_count
+            ")
             ->first();
-        $totalResidents = (int) ($residentStats->count ?? 0);
-        $pendingWithdrawalAmount = (int) Transaction::forTenant($tenantId)->pendingPayout()->sum('total_amount');
-        $stalePayoutCount = auth()->user()->isAdmin()
-            ? Transaction::forTenant($tenantId)->pendingPayout()->whereRaw('coalesce(payout_approved_at, created_at) < ?', [now()->subDays(2)])->count()
-            : 0;
-        $totalSystemBalance = (int) ($residentStats->balance ?? 0) + $pendingWithdrawalAmount;
-        $activatedPinsCount = (int) ($residentStats->activated_pins ?? 0);
+        $totalResidents = (int) ($profileStats->resident_count ?? 0);
+
+        // Satu kueri untuk jumlah dan umur tunggakan pencairan.
+        $payoutStats = Transaction::forTenant($tenantId)->pendingPayout()
+            ->selectRaw('coalesce(sum(total_amount), 0) as amount, count(case when coalesce(payout_approved_at, created_at) < ? then 1 end) as stale_count', [now()->subDays(2)])
+            ->first();
+        $pendingWithdrawalAmount = (int) ($payoutStats->amount ?? 0);
+        $stalePayoutCount = auth()->user()->isAdmin() ? (int) ($payoutStats->stale_count ?? 0) : 0;
+        $totalSystemBalance = (int) ($profileStats->resident_balance ?? 0) + $pendingWithdrawalAmount;
+        $activatedPinsCount = (int) ($profileStats->activated_pins ?? 0);
         $unactivatedPinsCount = $totalResidents - $activatedPinsCount;
 
         $totalWasteKg = (float) $inventorySummary->where('unit', 'kg')->sum('in_weight');
@@ -79,11 +89,11 @@ class AdminDashboardController extends Controller
             ->take(4)
             ->get();
 
-        $pendingRegistrationsCount = Profile::forTenant($tenantId)->where('role', 'resident')->awaitingApproval()->count();
+        $pendingRegistrationsCount = (int) ($profileStats->pending_registrations ?? 0);
         $pendingDepositRequestsCount = DepositRequest::forTenant($tenantId)->pending()->count();
 
         // Petugas Lapangan
-        $officersCount = Profile::forTenant($tenantId)->where('role', 'officer')->active()->count();
+        $officersCount = (int) ($profileStats->officers_count ?? 0);
 
         // Log Audit Terkini (5 Aksi Terakhir)
         $recentAuditLogs = $request->user()->can('admin-only')

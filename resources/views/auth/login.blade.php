@@ -199,6 +199,6 @@
         </div>
     </section>
 
-    <script src="{{ asset('js/auth-login.js') }}" defer nonce="{{ $cspNonce ?? '' }}"></script>
+    <script src="{{ \App\Support\VersionedAsset::url('js/auth-login.js') }}" defer nonce="{{ $cspNonce ?? '' }}"></script>
 </main>
 @endsection

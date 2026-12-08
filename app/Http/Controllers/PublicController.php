@@ -6,15 +6,38 @@ use App\Models\Profile;
 use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
+use App\Services\PublicSiteCache;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class PublicController extends Controller
 {
+    public function __construct(private PublicSiteCache $publicCache) {}
+
     public function home()
     {
         $tenant = Tenant::where('status', 'active')->where('code', config('app.public_tenant_code'))->first();
+
+        // Bulan menjadi bagian kunci agar total berganti sendiri saat pergantian bulan.
+        $month = Carbon::now(config('app.business_timezone'))->format('Y-m');
+        $payload = $tenant
+            ? $this->publicCache->remember($tenant->id, "home:{$month}", fn (): array => $this->homePayload($tenant))
+            : $this->homePayload(null);
+
+        return view('home', [
+            'categories' => $payload['categories'],
+            'report' => $payload['report'],
+            'tenant' => $tenant,
+        ]);
+    }
+
+    /**
+     * @return array{categories: Collection, report: array<string, mixed>}
+     */
+    private function homePayload(?Tenant $tenant): array
+    {
         $categories = $tenant?->wasteCategories()->where('is_active', true)->orderBy('name')->get() ?? collect();
 
         $totalAmountMonth = $tenant ? Transaction::forTenant($tenant->id)->activeDeposit()
@@ -28,15 +51,16 @@ class PublicController extends Controller
             ->selectRaw('waste_categories.unit, sum(transaction_items.weight) as quantity')
             ->pluck('quantity', 'unit') : collect();
 
-        $report = [
-            'totalAmount' => $totalAmountMonth,
-            'totalWeightKg' => (float) $quantities->get('kg', 0),
-            'totalLiters' => (float) $quantities->get('liter', 0),
-            'totalUnits' => (float) $quantities->get('unit', 0),
-            'periodLabel' => Carbon::now(config('app.business_timezone'))->translatedFormat('F Y'),
+        return [
+            'categories' => $categories,
+            'report' => [
+                'totalAmount' => $totalAmountMonth,
+                'totalWeightKg' => (float) $quantities->get('kg', 0),
+                'totalLiters' => (float) $quantities->get('liter', 0),
+                'totalUnits' => (float) $quantities->get('unit', 0),
+                'periodLabel' => Carbon::now(config('app.business_timezone'))->translatedFormat('F Y'),
+            ],
         ];
-
-        return view('home', compact('categories', 'report', 'tenant'));
     }
 
     public function warga(Request $request)
@@ -62,9 +86,11 @@ class PublicController extends Controller
     public function terms()
     {
         $tenant = Tenant::where('status', 'active')->where('code', config('app.public_tenant_code'))->first();
-        $guidedCategories = $tenant?->wasteCategories()->where('is_active', true)
-            ->where(fn (Builder $query): Builder => $query->whereNotNull('acceptance_criteria')->orWhereNotNull('preparation_guide'))
-            ->orderBy('name')->get() ?? collect();
+        $guidedCategories = $tenant
+            ? $this->publicCache->remember($tenant->id, 'terms', fn () => $tenant->wasteCategories()->where('is_active', true)
+                ->where(fn (Builder $query): Builder => $query->whereNotNull('acceptance_criteria')->orWhereNotNull('preparation_guide'))
+                ->orderBy('name')->get())
+            : collect();
 
         return view('syarat-ketentuan', compact('guidedCategories'));
     }

@@ -31,8 +31,8 @@ class ResidentDataRightsTest extends TestCase
         $neighbour = $this->resident(['phone_number' => '081377700011']);
         $category = WasteCategory::where('tenant_id', $resident->tenant_id)->firstOrFail();
         $officer = Profile::where('role', 'officer')->firstOrFail();
-        (new RecordDepositAction)->execute($resident->id, $officer->id, [['category_id' => $category->id, 'weight' => 2]], 'Kardus kering');
-        (new RecordDepositAction)->execute($neighbour->id, $officer->id, [['category_id' => $category->id, 'weight' => 1]], 'Milik tetangga');
+        app(RecordDepositAction::class)->execute($resident->id, $officer->id, [['category_id' => $category->id, 'weight' => 2]], 'Kardus kering');
+        app(RecordDepositAction::class)->execute($neighbour->id, $officer->id, [['category_id' => $category->id, 'weight' => 1]], 'Milik tetangga');
         DepositRequest::create([
             'tenant_id' => $resident->tenant_id, 'resident_id' => $resident->id, 'status' => DepositRequest::STATUS_PENDING,
             'items' => [['category_id' => $category->id, 'weight' => 3.5]], 'notes' => 'Ambil hari Sabtu',
@@ -67,7 +67,7 @@ class ResidentDataRightsTest extends TestCase
         $resident = $this->resident();
         $admin = Profile::where('role', 'admin')->firstOrFail();
         $category = WasteCategory::where('tenant_id', $resident->tenant_id)->firstOrFail();
-        $deposit = (new RecordDepositAction)->execute($resident->id, $admin->id, [['category_id' => $category->id, 'weight' => 2]], 'Timbangan dari '.self::HOUSE);
+        $deposit = app(RecordDepositAction::class)->execute($resident->id, $admin->id, [['category_id' => $category->id, 'weight' => 2]], 'Timbangan dari '.self::HOUSE);
         $code = $this->approveWithdrawal($resident->refresh(), $deposit['total_amount']);
         $withdrawal = app(RecordWithdrawalAction::class)->execute($resident->id, $admin->id, $deposit['total_amount'], $code, 'admin123456', 'Disalurkan kepada '.self::NAME, (string) Str::uuid());
         app(ResolveWithdrawalAction::class)->execute($admin, $withdrawal['transaction_id'], Transaction::PAYOUT_PAID);

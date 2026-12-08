@@ -110,6 +110,8 @@ class ResidentDashboardController extends Controller
         $totalWithdrawalAmount = (int) ($cashflow->withdrawal_amount ?? 0);
         $totalDepositCount = (int) ($cashflow->deposit_count ?? 0);
         $totalWithdrawalCount = (int) ($cashflow->withdrawal_count ?? 0);
+        // Tidak bisa digabung ke agregat arus kas: posted() justru mengecualikan payout pending.
+        $pendingWithdrawalAmount = (int) $resident->transactions()->pendingPayout()->sum('total_amount');
 
         // Komoditas Aktif & Harga Terkini
         $activeCategories = WasteCategory::forTenant($resident->tenant_id)->where('is_active', true)
@@ -133,7 +135,7 @@ class ResidentDashboardController extends Controller
             'totalWithdrawalAmount' => $totalWithdrawalAmount,
             'totalDepositCount' => $totalDepositCount,
             'totalWithdrawalCount' => $totalWithdrawalCount,
-            'pendingWithdrawalAmount' => (int) $resident->transactions()->pendingPayout()->sum('total_amount'),
+            'pendingWithdrawalAmount' => $pendingWithdrawalAmount,
             'activeCategories' => $activeCategories,
         ]);
     }

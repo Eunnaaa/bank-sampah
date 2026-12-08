@@ -8,18 +8,19 @@ use App\Models\Transaction;
 use App\Models\WasteCategory;
 use App\Notifications\ResidentActivityNotification;
 use App\Services\InventoryService;
+use App\Services\PublicSiteCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ReverseDepositAction
 {
-    public function __construct(private InventoryService $inventoryService) {}
+    public function __construct(private InventoryService $inventoryService, private PublicSiteCache $publicCache) {}
 
     public function execute(Profile $admin, string $id, string $reason): Transaction
     {
         abort_unless($admin->isAdmin() && $admin->tenant_id, 403);
 
-        return DB::transaction(function () use ($admin, $id, $reason): Transaction {
+        $reversal = DB::transaction(function () use ($admin, $id, $reason): Transaction {
             $original = Transaction::forTenant($admin->tenant_id)->where('type', 'deposit')
                 ->whereNull('reversal_of_id')->with('items')->findOrFail($id);
             $resident = Profile::forTenant($admin->tenant_id)->where('role', 'resident')
@@ -84,5 +85,9 @@ class ReverseDepositAction
 
             return $reversal;
         });
+
+        $this->publicCache->invalidate($admin->tenant_id);
+
+        return $reversal;
     }
 }
